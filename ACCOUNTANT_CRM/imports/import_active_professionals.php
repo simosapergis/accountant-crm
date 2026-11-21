@@ -1,15 +1,33 @@
 <?php
-require_once "../includes/db.php";
-require_once "../vendor/autoload.php"; // PhpSpreadsheet
-require_once "includes/auth.php";
+require_once dirname(__DIR__) . '/includes/auth.php';
+require_once dirname(__DIR__) . '/includes/client_categories.php';
+require_once dirname(__DIR__) . '/includes/db.php';
+require_once dirname(__DIR__) . '/vendor/autoload.php'; // PhpSpreadsheet
 
 use PhpOffice\PhpSpreadsheet\IOFactory;
 
-$pageTitle = "Εισαγωγή Ενεργών Επαγγελματιών";
+$pageTitle = "Εισαγωγή Επαγγελματιών και Πελατών";
 
 $message = "";
 $errors = [];
 $inserted = 0;
+
+function importIniSizeBytes(string $value): int
+{
+    if (!preg_match('/^\s*(\d+)\s*([KMG]?)\s*$/i', $value, $matches)) {
+        return PHP_INT_MAX;
+    }
+
+    $size = (int)$matches[1];
+    $multiplier = match (strtoupper($matches[2])) {
+        'G' => 1024 ** 3,
+        'M' => 1024 ** 2,
+        'K' => 1024,
+        default => 1,
+    };
+
+    return $size > intdiv(PHP_INT_MAX, $multiplier) ? PHP_INT_MAX : $size * $multiplier;
+}
 
 /* ================================================================
    ΒΟΗΘΗΤΙΚΗ ΣΥΝΑΡΤΗΣΗ: Μετατροπή ημερομηνιών Excel → YYYY-MM-DD
@@ -17,7 +35,7 @@ $inserted = 0;
 function convertDateExcelToDb($value)
 {
     // Κενό → επιστροφή κενό
-    if (trim($value) === "") return "";
+    if (trim($value) === "") return null;
 
     // Αν είναι ήδη YYYY-MM-DD
     if (preg_match('/^\d{4}-\d{2}-\d{2}$/', $value)) {
@@ -25,8 +43,8 @@ function convertDateExcelToDb($value)
     }
 
     // Αν είναι DD/MM/YYYY
-    if (preg_match('/^\d{2}\/\d{2}\/\d{4}$/', $value)) {
-        [$d, $m, $y] = explode("/", $value);
+    if (preg_match('/^\d{2}([\/-])\d{2}\1\d{4}$/', $value)) {
+        [$d, $m, $y] = preg_split('/[\/-]/', $value);
         return "$y-$m-$d";
     }
 
@@ -42,112 +60,182 @@ function convertDateExcelToDb($value)
 /* ================================================================
    ΟΤΑΝ ΓΙΝΕΤΑΙ UPLOAD ΑΡΧΕΙΟΥ EXCEL
 ================================================================ */
-if ($_SERVER["REQUEST_METHOD"] === "POST" && isset($_FILES["excel_file"])) {
-
-    $file = $_FILES["excel_file"]["tmp_name"];
-
-    if (!file_exists($file)) {
-        $errors[] = "Το αρχείο δεν βρέθηκε.";
+if ($_SERVER["REQUEST_METHOD"] === "POST") {
+    if (!isset($_FILES['excel_file'])) {
+        http_response_code(400);
+        $errors[] = 'Δεν ήταν δυνατή η ανάγνωση του αρχείου.';
+    } elseif ($_FILES['excel_file']['error'] === UPLOAD_ERR_INI_SIZE || $_FILES['excel_file']['error'] === UPLOAD_ERR_FORM_SIZE) {
+        http_response_code(413);
+        $errors[] = 'Το αρχείο υπερβαίνει το επιτρεπόμενο μέγεθος.';
+    } elseif ($_FILES['excel_file']['error'] !== UPLOAD_ERR_OK) {
+        http_response_code(400);
+        $errors[] = 'Δεν ήταν δυνατή η ανάγνωση του αρχείου.';
     } else {
-        try {
-            $spreadsheet = IOFactory::load($file);
-            $sheet = $spreadsheet->getActiveSheet();
-            $rows = $sheet->toArray(null, true, true, true);
+        $file = (string)$_FILES['excel_file']['tmp_name'];
+        $fileSize = (int)$_FILES['excel_file']['size'];
+        $maxUploadBytes = importIniSizeBytes((string)ini_get('upload_max_filesize'));
 
-            /* =======================================================
-               ΕΛΕΓΧΟΣ ΚΕΦΑΛΙΔΩΝ
-            ======================================================= */
-            $requiredHeaders = [
-                "A" => "Κωδικός",
-                "B" => "Ονοματεπώνυμο",
-                "C" => "Ενεργός",
-                "D" => "Ημερομηνία Έναρξης",
-                "E" => "Ημερομηνία Διακοπής",
-                "F" => "ΦΠΑ",
-                "G" => "Τύπος ΦΠΑ",
-                "H" => "Μισθοδοσία"
-            ];
+        if (!is_uploaded_file($file) || !is_file($file) || $fileSize <= 0) {
+            http_response_code(400);
+            $errors[] = 'Δεν ήταν δυνατή η ανάγνωση του αρχείου.';
+        } elseif ($fileSize > $maxUploadBytes) {
+            http_response_code(413);
+            $errors[] = 'Το αρχείο υπερβαίνει το επιτρεπόμενο μέγεθος.';
+        } else {
+            try {
+                if (IOFactory::identify($file) !== 'Xlsx') {
+                    http_response_code(400);
+                    $errors[] = 'Το αρχείο πρέπει να είναι έγκυρο Excel XLSX.';
+                } else {
+                    $reader = IOFactory::createReader('Xlsx');
+                    $reader->setReadEmptyCells(false);
+                    $spreadsheet = $reader->load($file);
+                    $sheet = $spreadsheet->getActiveSheet();
+                    // Numbers can retain column dimensions through XFD; never expand the whole sheet.
+                    $headerRow = $sheet->rangeToArray('A1:L1', null, true, true, true)[1];
 
-            foreach ($requiredHeaders as $col => $title) {
-                if (trim($rows[1][$col]) !== $title) {
-                    $errors[] = "Η στήλη $col πρέπει να είναι: $title";
-                }
-            }
+                    $legacyHeaders = [
+                        'A' => 'Κωδικός',
+                        'B' => 'Ονοματεπώνυμο',
+                        'C' => 'Ενεργός',
+                        'D' => 'Ημερομηνία Έναρξης',
+                        'E' => 'Ημερομηνία Διακοπής',
+                        'F' => 'ΦΠΑ',
+                        'G' => 'Τύπος ΦΠΑ',
+                        'H' => 'Μισθοδοσία',
+                    ];
+                    $unifiedHeaders = [
+                        'A' => 'Κωδικός',
+                        'B' => 'Ονοματεπώνυμο',
+                        'C' => 'ΑΦΜ',
+                        'D' => 'Κατηγορία',
+                        'E' => 'Τηλέφωνο',
+                        'F' => 'Email',
+                        'G' => 'Ενεργός',
+                        'H' => 'Ημερομηνία Έναρξης',
+                        'I' => 'Ημερομηνία Διακοπής',
+                        'J' => 'ΦΠΑ',
+                        'K' => 'Τύπος ΦΠΑ',
+                        'L' => 'Μισθοδοσία',
+                    ];
+                    $clientHeaders = array_combine(range('A', 'K'), [
+                        'Ονοματεπώνυμο', 'ΑΦΜ', 'Κατηγορία', 'Τηλέφωνο', 'Email', 'Ενεργός',
+                        'Ημερομηνία Έναρξης', 'Ημερομηνία Διακοπής', 'ΦΠΑ', 'Τύπος ΦΠΑ', 'Μισθοδοσία',
+                    ]);
+                    $legacyLayout = trim((string)($headerRow['C'] ?? '')) === 'Ενεργός';
+                    $withoutCode = trim((string)($headerRow['A'] ?? '')) === 'Ονοματεπώνυμο';
+                    $requiredHeaders = $withoutCode ? $clientHeaders : ($legacyLayout ? $legacyHeaders : $unifiedHeaders);
+                    $columns = array_flip($requiredHeaders);
 
-            if (empty($errors)) {
-
-                /* =======================================================
-                   ΕΠΕΞΕΡΓΑΣΙΑ ΓΡΑΜΜΩΝ
-                ======================================================= */
-                for ($i = 2; $i <= count($rows); $i++) {
-
-                    $code        = trim($rows[$i]["A"]);
-                    $fullname    = trim($rows[$i]["B"]);
-                    $is_active   = strtoupper(trim($rows[$i]["C"])) === "ΝΑΙ" ? 1 : 0;
-
-                    // Μετατροπή ημερομηνιών
-                    $start_date  = convertDateExcelToDb(trim($rows[$i]["D"]));
-                    $end_date    = convertDateExcelToDb(trim($rows[$i]["E"]));
-
-                    $has_vat     = strtoupper(trim($rows[$i]["F"])) === "ΝΑΙ" ? 1 : 0;
-                    $vat_type    = trim($rows[$i]["G"]);
-                    $has_payroll = strtoupper(trim($rows[$i]["H"])) === "ΝΑΙ" ? 1 : 0;
-
-                    // Έλεγχος υποχρεωτικών πεδίων
-                    if ($code === "" || $fullname === "") {
-                        $errors[] = "Γραμμή $i: λείπει υποχρεωτικό πεδίο.";
-                        continue;
+                    foreach ($requiredHeaders as $col => $title) {
+                        if (trim((string)($headerRow[$col] ?? '')) !== $title) {
+                            $errors[] = "Η στήλη $col πρέπει να είναι: $title";
+                        }
                     }
 
-                    // Έλεγχος διπλού κωδικού
-                    $check = $mysqli->prepare("
-                        SELECT id FROM active_professionals WHERE code = ?
-                    ");
-                    $check->bind_param("s", $code);
-                    $check->execute();
+                    $pendingRows = [];
+                    $lastRow = max(array_map(
+                        static fn (string $column): int => $sheet->getHighestDataRow($column),
+                        array_keys($requiredHeaders)
+                    ));
+                    $lastColumn = array_key_last($requiredHeaders);
+                    if (empty($errors) && $lastRow >= 2) {
+                        foreach ($sheet->rangeToArrayYieldRows(
+                            "A2:{$lastColumn}{$lastRow}", null, true, true, true
+                        ) as $i => $cells) {
+                            if (!array_filter($cells, static fn ($cell): bool => trim((string)$cell) !== '')) {
+                                continue;
+                            }
+                            $value = static function (string $header) use ($cells, $columns): string {
+                                return isset($columns[$header]) ? trim((string)($cells[$columns[$header]] ?? '')) : '';
+                            };
+                            $fullname = $value('Ονοματεπώνυμο');
+                            if ($fullname === '') {
+                                $errors[] = "Γραμμή $i: λείπει υποχρεωτικό πεδίο.";
+                                continue;
+                            }
 
-                    if ($check->get_result()->num_rows > 0) {
-                        $errors[] = "Γραμμή $i: ο κωδικός '$code' υπάρχει ήδη.";
-                        continue;
+                            $category = crm_client_category_normalize($value('Κατηγορία') ?: 'Ατομική Επιχείρηση');
+                            if (!crm_client_category_is_valid($category)) {
+                                $errors[] = "Γραμμή $i: μη έγκυρη κατηγορία πελάτη.";
+                                continue;
+                            }
+                            $pendingRows[] = [
+                                'fullname' => $fullname,
+                                'afm' => $value('ΑΦΜ'),
+                                'category' => $category,
+                                'phone' => $value('Τηλέφωνο'),
+                                'email' => $value('Email'),
+                                'is_active' => $value('Ενεργός') === 'ΝΑΙ' ? 1 : 0,
+                                'start_date' => convertDateExcelToDb($value('Ημερομηνία Έναρξης')),
+                                'end_date' => convertDateExcelToDb($value('Ημερομηνία Διακοπής')),
+                                'has_vat' => $value('ΦΠΑ') === 'ΝΑΙ' ? 1 : 0,
+                                'vat_type' => $value('Τύπος ΦΠΑ') ?: null,
+                                'has_payroll' => $value('Μισθοδοσία') === 'ΝΑΙ' ? 1 : 0,
+                            ];
+                        }
                     }
 
-                    // Εισαγωγή
-                    $stmt = $mysqli->prepare("
-                        INSERT INTO active_professionals
-                        (code, fullname, is_active, start_date, end_date, has_vat, vat_type, has_payroll)
-                        VALUES (?,?,?,?,?,?,?,?)
-                    ");
-                    $stmt->bind_param(
-                        "ssississ",
-                        $code, $fullname, $is_active, $start_date, $end_date,
-                        $has_vat, $vat_type, $has_payroll
-                    );
-                    $stmt->execute();
-
-                    $inserted++;
+                    if (empty($errors) && $pendingRows) {
+                        $mysqli->begin_transaction();
+                        try {
+                            $stmt = $mysqli->prepare(
+                                'INSERT INTO clients ' .
+                                '(name, afm, category, phone, email, has_professional_profile, ' .
+                                'professional_is_active, professional_start_date, professional_end_date, ' .
+                                'professional_has_vat, professional_vat_type, professional_has_payroll) ' .
+                                'VALUES (?,?,?,?,?,1,?,?,?,?,?,?)'
+                            );
+                            foreach ($pendingRows as $row) {
+                                $stmt->bind_param(
+                                    'sssssissisi',
+                                    $row['fullname'], $row['afm'], $row['category'], $row['phone'], $row['email'],
+                                    $row['is_active'], $row['start_date'], $row['end_date'],
+                                    $row['has_vat'], $row['vat_type'], $row['has_payroll']
+                                );
+                                $stmt->execute();
+                            }
+                            $mysqli->commit();
+                            $inserted = count($pendingRows);
+                        } catch (Throwable $e) {
+                            $mysqli->rollback();
+                            throw $e;
+                        }
+                    }
+                }
+            } catch (Throwable $e) {
+                // Keep file paths and parser/database details out of the response.
+                if (empty($errors)) {
+                    http_response_code(400);
+                    $errors[] = 'Δεν ήταν δυνατή η ανάγνωση του αρχείου.';
                 }
             }
-
-        } catch (Exception $e) {
-            $errors[] = "Σφάλμα ανάγνωσης αρχείου: " . $e->getMessage();
         }
     }
 
+    if ($errors && http_response_code() === 200) {
+        http_response_code(400);
+    }
     if ($inserted > 0) {
         $message = "Επιτυχής εισαγωγή: $inserted εγγραφές.";
     }
 }
 
-require "../includes/header.php";
+if ($inserted > 0 && empty($errors)) {
+    header("Refresh: 2; URL=../active_professionals.php");
+}
+
+require dirname(__DIR__) . '/includes/header.php';
 ?>
 
 <div class="page-container">
 
-    <h2>Εισαγωγή Ενεργών Επαγγελματιών</h2>
+    <h2>Εισαγωγή Επαγγελματιών και Πελατών</h2>
+    <p>Το αρχείο Excel περιλαμβάνει 11 στήλες, από Ονοματεπώνυμο έως Μισθοδοσία, χωρίς Κωδικό. Υποστηρίζονται επίσης τα παλιά αρχεία 12 και 8 στηλών· ο Κωδικός τους αγνοείται. Η εισαγωγή προσθέτει νέες εγγραφές.</p>
 
     <?php if ($message): ?>
         <div class="card card-green" style="margin-bottom:15px;">
-            <?= $message ?>
+            <?= htmlspecialchars($message, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?>
         </div>
     <?php endif; ?>
 
@@ -155,13 +243,14 @@ require "../includes/header.php";
         <div class="card card-yellow" style="margin-bottom:15px;">
             <b>Παρουσιάστηκαν σφάλματα:</b><br>
             <?php foreach ($errors as $err): ?>
-                • <?= $err ?><br>
+                • <?= htmlspecialchars($err, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?><br>
             <?php endforeach; ?>
         </div>
     <?php endif; ?>
 
     <div class="form-card">
         <form method="post" enctype="multipart/form-data">
+            <?= csrf_field() ?>
 
             <div class="form-row">
                 <div class="form-group">
@@ -181,12 +270,4 @@ require "../includes/header.php";
 
 </div>
 
-<?php require "../includes/footer.php"; ?>
-
-<?php
-// Σωστό redirect μετά από 2''
-if ($inserted > 0 && empty($errors)) {
-    header("Refresh: 2; URL=../active_professionals.php");
-    exit;
-}
-?>
+<?php require dirname(__DIR__) . '/includes/footer.php'; ?>

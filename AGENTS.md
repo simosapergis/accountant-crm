@@ -4,9 +4,12 @@
 
 - This is a procedural PHP CRM for an accounting office. PHP pages, shared includes, imports, and exports live in `ACCOUNTANT_CRM/`; the application directory is mounted as the web root by Docker Compose.
 - The root contains `compose.yaml`, `Dockerfile`, `accountant_crm.sql`, and project documentation. The app uses MySQLi and MariaDB. Composer dependencies for the app are declared in `ACCOUNTANT_CRM/composer.json`; PhpSpreadsheet is used for Excel exports.
-- The documented local setup is `docker compose up --build` after copying `.env.example` to `.env`. The compose file currently uses PHP 8.2+ and MariaDB 10.11. Treat these as the local development environment, not as proof of the production server's exact configuration.
-- Read `README.md` for setup, `COMMANDS.md` for local database commands, and `BUGS.md` for known issues. The README includes legacy setup guidance; prefer the Docker setup when working with this repository unless the task concerns the Otenet deployment.
-- The current application has no established automated test suite. Do not assume a test command or test framework exists. The project SET agent definition is `.codex/agents/set.toml`.
+- Detect the operating system first. Σε macOS δοκιμάζουμε με native PHP και MariaDB. Σε Linux δοκιμάζουμε μέσω Docker Compose με PHP και MariaDB containers. Use native Composer and no Docker on macOS, and start from the repository Docker configuration on Linux. Target PHP 8.3 and MariaDB 10.11; local versions do not establish the production configuration.
+- On macOS, verify PHP, MariaDB, Composer, required PHP extensions and PHP-to-MariaDB connectivity, start MariaDB when needed, and use a separate local CRM database and user. For automated tests use a separate isolated test database or temporary test-owned data directory.
+- On Linux, isolate tests in a separate database or Compose project and install development dependencies in the test environment; the production Dockerfile uses Composer `--no-dev`.
+- On both platforms, integration tests use real MariaDB, including SQL, constraints, transactions and concurrency. Verify the actual connection target before reset, import or cleanup; protect development and production databases, use fictional data only, and never log credentials. Test the application at `/crm/`.
+- Read `README.md` for setup, `COMMANDS.md` for local database commands, and `BUGS.md` for known issues. Where older setup guidance conflicts with these platform instructions, follow these instructions and `docs/crm-specs/development-workflow.md`.
+- An automated test harness exists under `tests/`; verify that its runner supports the selected environment before relying on it. The project SET agent definition is `.codex/agents/set.toml`.
 
 ## Product context and client brief
 
@@ -16,7 +19,7 @@ The brief covers:
 
 1. **Security:** protect all relevant pages and actions so only authenticated and authorized users can view or change CRM data; secure session handling and prevent unwanted state changes and unsafe output. Audit the application broadly, not only the login page.
 2. **Otenet deployment under `/crm/`:** make paths, links, imports, exports, and required programs work at the subdirectory URL without affecting the existing site. Verify the existing features still work in that deployment context.
-3. **Monthly recurring tasks:** users can configure which tasks recur, their start date, fee, and end date. Each generated task is a new independent record and must not inherit earlier collections. Handle short months without invalid dates and prevent duplicate generation on repeated scheduler runs.
+3. **Monthly recurring tasks:** users configure the day of month, start month and fee. Rules continue until the user manually stops them, as defined in REC-13. There is no scheduled end-date field in this scope. Generated tasks are independent records and do not inherit earlier collections. Use the short-month, catch-up and idempotency rules in `docs/crm-specs/`.
 4. **Payment methods:** provide a user-managed list (examples in the brief are cash, bank, and POS); save the selected method on each task and show it in relevant CRM views and exports.
 5. **Task title catalog:** allow users to add, edit, and deactivate reusable task titles. Existing tasks keep the title value they had when created, even if the catalog title is later edited or deactivated.
 6. **Production readiness:** test the completed flows with test data; install and verify the application and database on the actual site; configure and verify scheduling for recurring work; and check access, backups, and restore procedures.
@@ -30,8 +33,8 @@ Use a lightweight Spec Driven Development process for new features, cross-cuttin
 For substantial work:
 
 1. Read the client brief, relevant current behavior, schema, and related bug notes. Separate confirmed requirements from assumptions and unresolved decisions.
-2. Before implementation, add or update `specs/<feature>/spec.md`. Include the user goal, scope and non-goals, actors and authorization, behavior and validation, failure/edge cases, data model and migration expectations, security considerations, operational behavior where relevant, and observable acceptance criteria. Keep the spec proportional to the feature.
-3. Resolve decisions that materially affect users or stored data before coding. In particular, recurring tasks need explicit rules for schedule timing, month-end dates, timezone, missed runs, retries/idempotency, and stopping; payment methods need rules for edit/deactivate/delete and historical task records; title catalog behavior must preserve the title on existing tasks.
+2. Before substantial work, read `docs/crm-specs/START_HERE.md` and the specification package it links to. Update the relevant requirements, design and acceptance scenarios in that package before implementation when an approved requirement changes. Keep `docs/crm-specs/` as the canonical specification location without duplicate feature-spec copies.
+3. Follow the approved behavior and technical decisions in `docs/crm-specs/requirements.md` and `docs/crm-specs/design.md`, including recurring task timing, month-end dates, timezone, missed runs, retries/idempotency and manual stopping; payment method history; and preservation of existing task titles.
 4. Use TDD against the acceptance criteria: write the smallest meaningful test first, confirm it fails for the expected reason, implement the behavior, then refactor with the suite green. Add regression tests for existing behavior when changing it. Do not encode a known bug as desired behavior.
 5. Review the spec against the tests and implementation. Update the spec when an approved requirement changes. Report any acceptance criterion that remains untested or unresolved.
 

@@ -5,12 +5,18 @@
 
 # Dependencies
 /ACCOUNTANT_CRM/vendor/
+/tests/vendor/
+/tests/e2e/node_modules/
 
 # User data and generated output
+*.xlsx
+/outputs/
+/releases/
 /ACCOUNTANT_CRM/uploads/
 /ACCOUNTANT_CRM/exports/*.csv
 /ACCOUNTANT_CRM/exports/*.xlsx
 /ACCOUNTANT_CRM/exports/*.pdf
+/dummy-active-professionals-import.xlsx
 
 # Logs and local databases
 *.log
@@ -32,3 +38,4 @@ Thumbs.db
 # Machine-specific local setup notes
 /DOCKER_CODEX_STEPS.txt
 /DOCKER_CODEX_GROUP_FIX.txt
+/.local-baseline/

@@ -7,10 +7,13 @@ services:
       - ./ACCOUNTANT_CRM:/var/www/html
       - app_vendor:/var/www/html/vendor
     environment:
+      APP_ENV: development
+      APP_BASE_PATH: /
       DB_HOST: db
       DB_NAME: ${DB_NAME:-accountant_crm}
       DB_USER: ${DB_USER:-accountant}
       DB_PASSWORD: ${DB_PASSWORD:-accountant_dev}
+      CRM_SECURITY_HMAC_KEY: ${CRM_SECURITY_HMAC_KEY}
     depends_on:
       db:
         condition: service_healthy

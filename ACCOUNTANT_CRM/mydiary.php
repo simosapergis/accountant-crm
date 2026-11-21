@@ -1,12 +1,12 @@
 <?php
+require_once __DIR__ . '/includes/auth.php';
 $pageTitle = "MyDiary";
 require_once "includes/db.php";
 require_once "includes/functions.php";
-require_once "includes/auth.php";
 
 /* ================= USER ================= */
 
-$userId = $_SESSION['user_id'] ?? 0;
+$userId = (int)($_SESSION['user_id'] ?? 0);
 if (!$userId) {
     header("Location: login.php");
     exit;
@@ -14,7 +14,8 @@ if (!$userId) {
 
 /* ================= SELECTED DATE ================= */
 
-$selectedDate = $_GET['date'] ?? date("Y-m-d");
+$dateInput = $_GET['date'] ?? $_POST['selected_date'] ?? date("Y-m-d");
+$selectedDate = is_string($dateInput) ? $dateInput : date("Y-m-d");
 if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $selectedDate)) {
     $selectedDate = date("Y-m-d");
 }
@@ -27,20 +28,38 @@ $selDay   = (int)date("j", strtotime($selectedDate));
    SAVE NOTE
 ========================================================= */
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['save_note'])) {
-    $noteDate = $_POST['note_date'] ?? $selectedDate;
-    $content  = $_POST['note_content'] ?? '';
+    $noteDateInput = $_POST['note_date'] ?? $selectedDate;
+    $contentInput = $_POST['note_content'] ?? '';
+    $noteDate = is_string($noteDateInput) && preg_match('/^\d{4}-\d{2}-\d{2}$/', $noteDateInput)
+        ? $noteDateInput
+        : $selectedDate;
+    $content = is_string($contentInput) ? $contentInput : '';
 
-    $noteDate = $mysqli->real_escape_string($noteDate);
-    $content  = $mysqli->real_escape_string($content);
+    $saveNote = $mysqli->prepare(
+        'INSERT INTO diary_notes (user_id, note_date, content) VALUES (?, ?, ?) ' .
+        'ON DUPLICATE KEY UPDATE content = VALUES(content)'
+    );
+    $saveNote->bind_param('iss', $userId, $noteDate, $content);
+    $saveNote->execute();
 
-    $sql = "
-        INSERT INTO diary_notes (user_id, note_date, content)
-        VALUES ($userId, '$noteDate', '$content')
-        ON DUPLICATE KEY UPDATE content = VALUES(content)
-    ";
-    $mysqli->query($sql);
+    header('Location: mydiary.php?date=' . rawurlencode($noteDate));
+    exit;
+}
 
-    header("Location: mydiary.php?date=".$noteDate);
+if (isset($_GET['delete_event'])) {
+    require_post_method();
+}
+
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['delete_event'])) {
+    $eventId = (int)$_POST['delete_event'];
+    $deleteEvent = $mysqli->prepare('DELETE FROM diary_events WHERE id = ? AND user_id = ?');
+    $deleteEvent->bind_param('ii', $eventId, $userId);
+    $deleteEvent->execute();
+    if ($deleteEvent->affected_rows !== 1) {
+        http_response_code(404);
+        exit('Not Found');
+    }
+    header('Location: mydiary.php?date=' . rawurlencode($selectedDate));
     exit;
 }
 
@@ -49,19 +68,20 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['save_note'])) {
 ========================================================= */
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['save_event'])) {
 
-    $eventDate  = $_POST['event_date'] ?? $selectedDate;
-    $title      = trim($_POST['event_title'] ?? '');
-    $start_time = $_POST['start_time'] ?? null;
-    $end_time   = $_POST['end_time'] ?? null;
-    $desc       = $_POST['event_desc'] ?? '';
+    $eventDateInput = $_POST['event_date'] ?? $selectedDate;
+    $titleInput = $_POST['event_title'] ?? '';
+    $startTimeInput = $_POST['start_time'] ?? null;
+    $endTimeInput = $_POST['end_time'] ?? null;
+    $descriptionInput = $_POST['event_desc'] ?? '';
+    $eventDate = is_string($eventDateInput) && preg_match('/^\d{4}-\d{2}-\d{2}$/', $eventDateInput)
+        ? $eventDateInput
+        : $selectedDate;
+    $title = is_string($titleInput) ? trim($titleInput) : '';
+    $start_time = is_string($startTimeInput) && $startTimeInput !== '' ? $startTimeInput : null;
+    $end_time = is_string($endTimeInput) && $endTimeInput !== '' ? $endTimeInput : null;
+    $desc = is_string($descriptionInput) ? $descriptionInput : '';
 
     if ($title !== '') {
-
-        $eventDate  = $mysqli->real_escape_string($eventDate);
-        $title      = $mysqli->real_escape_string($title);
-        $start_time = $start_time ? $mysqli->real_escape_string($start_time) : null;
-        $end_time   = $end_time   ? $mysqli->real_escape_string($end_time)   : null;
-        $desc       = $mysqli->real_escape_string($desc);
 
         $stmt = $mysqli->prepare("
             INSERT INTO diary_events (user_id, event_date, start_time, end_time, title, description)
@@ -79,23 +99,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['save_event'])) {
         $stmt->execute();
     }
 
-    header("Location: mydiary.php?date=".$eventDate);
-    exit;
-}
-
-/* =========================================================
-   DELETE EVENT
-========================================================= */
-if (isset($_GET['delete_event'])) {
-
-    $eventId = (int)$_GET['delete_event'];
-
-    $mysqli->query("
-        DELETE FROM diary_events 
-        WHERE id=$eventId AND user_id=$userId
-    ");
-
-    header("Location: mydiary.php?date=".$selectedDate);
+    header('Location: mydiary.php?date=' . rawurlencode($eventDate));
     exit;
 }
 
@@ -112,13 +116,13 @@ $monthEnd   = date("Y-m-t", $firstDayTs);
 
 /* CRM TASKS */
 $tasksByDay = [];
-$taskSql = "
-    SELECT id, title, task_date, status
-    FROM tasks
-    WHERE task_date BETWEEN '$monthStart' AND '$monthEnd'
-    ORDER BY task_date ASC
-";
-$taskRes = $mysqli->query($taskSql);
+$taskStmt = $mysqli->prepare(
+    'SELECT id, title, task_date, status FROM tasks ' .
+    'WHERE task_date BETWEEN ? AND ? ORDER BY task_date ASC'
+);
+$taskStmt->bind_param('ss', $monthStart, $monthEnd);
+$taskStmt->execute();
+$taskRes = $taskStmt->get_result();
 while ($row = $taskRes->fetch_assoc()) {
     $d = (int)date("j", strtotime($row['task_date']));
     $tasksByDay[$d][] = $row;
@@ -126,36 +130,34 @@ while ($row = $taskRes->fetch_assoc()) {
 
 /* PERSONAL EVENTS */
 $eventsByDay = [];
-$evtSql = "
-    SELECT *
-    FROM diary_events
-    WHERE user_id = $userId
-      AND event_date BETWEEN '$monthStart' AND '$monthEnd'
-    ORDER BY event_date ASC, start_time ASC
-";
-$evtRes = $mysqli->query($evtSql);
+$eventStmt = $mysqli->prepare(
+    'SELECT * FROM diary_events WHERE user_id = ? AND event_date BETWEEN ? AND ? ' .
+    'ORDER BY event_date ASC, start_time ASC'
+);
+$eventStmt->bind_param('iss', $userId, $monthStart, $monthEnd);
+$eventStmt->execute();
+$evtRes = $eventStmt->get_result();
 while ($row = $evtRes->fetch_assoc()) {
     $d = (int)date("j", strtotime($row['event_date']));
     $eventsByDay[$d][] = $row;
 }
 
 /* NOTES */
-$noteRes = $mysqli->query("
-    SELECT content
-    FROM diary_notes
-    WHERE user_id=$userId AND note_date='$selectedDate'
-");
+$noteStmt = $mysqli->prepare('SELECT content FROM diary_notes WHERE user_id = ? AND note_date = ?');
+$noteStmt->bind_param('is', $userId, $selectedDate);
+$noteStmt->execute();
+$noteRes = $noteStmt->get_result();
 $noteRow = $noteRes->fetch_assoc();
 $currentNote = $noteRow['content'] ?? "";
 
 /* DAY EVENTS */
 $dayEvents = [];
-$dayEvt = $mysqli->query("
-    SELECT *
-    FROM diary_events
-    WHERE user_id=$userId AND event_date='$selectedDate'
-    ORDER BY start_time ASC, id ASC
-");
+$dayEventStmt = $mysqli->prepare(
+    'SELECT * FROM diary_events WHERE user_id = ? AND event_date = ? ORDER BY start_time ASC, id ASC'
+);
+$dayEventStmt->bind_param('is', $userId, $selectedDate);
+$dayEventStmt->execute();
+$dayEvt = $dayEventStmt->get_result();
 while ($row = $dayEvt->fetch_assoc()) {
     $dayEvents[] = $row;
 }
@@ -261,11 +263,13 @@ require "includes/header.php";
 
 .mydiary-event-time { color:#475569; font-size:14px; }
 
-.mydiary-event-actions a {
+.mydiary-event-actions a,
+.mydiary-event-actions button {
     font-size:18px;
     display:block;
     margin-bottom:6px;
 }
+.mydiary-event-actions button { border:0; background:none; padding:0; cursor:pointer; }
 </style>
 <div class="page-container">
 
@@ -401,6 +405,7 @@ require "includes/header.php";
                 </h3>
 
                 <form method="post">
+                    <?= csrf_field() ?>
                     <input type="hidden" name="note_date" value="<?= $selectedDate ?>">
 
                     <textarea name="note_content"
@@ -449,24 +454,23 @@ require "includes/header.php";
                             <div class="mydiary-event-actions">
 
                                 <!-- EDIT -->
-                                <a href="#"
-                                   onclick='openEditModal({
-                                       id:"<?= $e["id"] ?>",
-                                       title:"<?= addslashes($e["title"]) ?>",
-                                       start_time:"<?= $e["start_time"] ?>",
-                                       end_time:"<?= $e["end_time"] ?>",
-                                       description:"<?= addslashes($e["description"]) ?>"
-                                   })'
-                                   title="Επεξεργασία">
-                                   ✏️
-                                </a>
+                                <button type="button"
+                                        data-event-id="<?= (int)$e['id'] ?>"
+                                        data-event-title="<?= htmlspecialchars((string)$e['title'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?>"
+                                        data-event-date="<?= htmlspecialchars((string)$e['event_date'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?>"
+                                        data-event-start-time="<?= htmlspecialchars((string)$e['start_time'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?>"
+                                        data-event-end-time="<?= htmlspecialchars((string)$e['end_time'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?>"
+                                        data-event-description="<?= htmlspecialchars((string)$e['description'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?>"
+                                        onclick="openEditModal(this)" title="Επεξεργασία">✏️</button>
 
                                 <!-- DELETE -->
-                                <a href="mydiary.php?date=<?= $selectedDate ?>&delete_event=<?= $e['id'] ?>"
-                                   onclick="return confirm('Διαγραφή ραντεβού;')"
-                                   title="Διαγραφή">
-                                   🗑
-                                </a>
+                                <form method="post" action="mydiary.php" style="display:inline;">
+                                    <?= csrf_field() ?>
+                                    <input type="hidden" name="selected_date" value="<?= htmlspecialchars($selectedDate, ENT_QUOTES, 'UTF-8') ?>">
+                                    <button type="submit" name="delete_event" value="<?= (int)$e['id'] ?>"
+                                            style="border:0;background:none;color:#dc3545;cursor:pointer;font-size:16px;"
+                                            onclick="return confirm('Διαγραφή ραντεβού;')" title="Διαγραφή">🗑</button>
+                                </form>
 
                             </div>
 
@@ -487,6 +491,7 @@ require "includes/header.php";
                 <h3>➕ Νέο ραντεβού</h3>
 
                 <form method="post">
+                    <?= csrf_field() ?>
                     <input type="hidden" name="event_date" value="<?= $selectedDate ?>">
 
                     <div style="margin-bottom:6px;">Τίτλος</div>
@@ -538,7 +543,9 @@ require "includes/header.php";
 
         <h3 style="margin-top:0;">✏️ Επεξεργασία Ραντεβού</h3>
 
-        <form id="editEventForm">
+        <form id="editEventForm" method="post">
+
+            <?= csrf_field() ?>
 
             <input type="hidden" id="edit_event_id" name="id">
 
@@ -578,12 +585,14 @@ require "includes/header.php";
 </div>
 
 <script>
-function openEditModal(data) {
-    document.getElementById("edit_event_id").value    = data.id;
-    document.getElementById("edit_event_title").value = data.title;
-    document.getElementById("edit_event_start").value = data.start_time;
-    document.getElementById("edit_event_end").value   = data.end_time;
-    document.getElementById("edit_event_desc").value  = data.description;
+function openEditModal(button) {
+    const data = button.dataset;
+    document.getElementById("edit_event_id").value    = data.eventId;
+    document.getElementById("edit_event_title").value = data.eventTitle;
+    document.getElementById("edit_event_date").value  = data.eventDate;
+    document.getElementById("edit_event_start").value = data.eventStartTime;
+    document.getElementById("edit_event_end").value   = data.eventEndTime;
+    document.getElementById("edit_event_desc").value  = data.eventDescription;
 
     document.getElementById("editEventModal").style.display = "block";
 }

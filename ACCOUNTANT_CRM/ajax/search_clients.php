@@ -1,27 +1,35 @@
 <?php
+require_once dirname(__DIR__) . '/includes/auth.php';
 require_once "../includes/db.php";
-require_once "../includes/auth.php";
 
-$q = trim($_GET['q'] ?? '');
+$qInput = $_GET['q'] ?? '';
+$q = is_string($qInput) ? trim($qInput) : '';
+$allInput = $_GET['all'] ?? '';
+$showAll = is_string($allInput) && $allInput === '1';
 
-if (mb_strlen($q) < 2) {
+if (!$showAll && mb_strlen($q) < 2) {
     header("Content-Type: application/json; charset=utf-8");
     echo json_encode([]);
     exit;
 }
 
-$q = $mysqli->real_escape_string($q);
+if ($showAll) {
+    $res = $mysqli->query('SELECT id, name, afm FROM clients ORDER BY name ASC');
+} else {
+    $sql = "
+        SELECT id, name, afm
+        FROM clients
+        WHERE name LIKE ?
+           OR afm LIKE ?
+        ORDER BY name ASC
+        LIMIT 20
+    ";
 
-$sql = "
-    SELECT id, name, afm
-    FROM clients
-    WHERE name LIKE '%$q%'
-       OR afm LIKE '%$q%'
-    ORDER BY name ASC
-    LIMIT 20
-";
-
-$res = $mysqli->query($sql);
+    $stmt = $mysqli->prepare($sql);
+    $searchPattern = '%' . $q . '%';
+    $stmt->execute([$searchPattern, $searchPattern]);
+    $res = $stmt->get_result();
+}
 
 $clients = [];
 while ($row = $res->fetch_assoc()) {
@@ -29,5 +37,5 @@ while ($row = $res->fetch_assoc()) {
 }
 
 header("Content-Type: application/json; charset=utf-8");
-echo json_encode($clients);
+echo json_encode($clients, JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE);
 exit;

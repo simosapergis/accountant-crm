@@ -1,12 +1,23 @@
 <?php
+require_once __DIR__ . '/includes/auth.php';
+require_once __DIR__ . '/includes/client_categories.php';
+if (isset($_GET['delete'])) {
+    require_once __DIR__ . '/includes/csrf.php';
+    require_post_method();
+}
 require_once 'includes/db.php';
-require_once "includes/auth.php";
 
 $id = $_GET['id'] ?? null;
-$deleteId = $_GET['delete'] ?? null;
-
-if ($deleteId) {
-    $stmt = $mysqli->prepare("DELETE FROM clients WHERE id = ?");
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['delete_client'])) {
+    $deleteId = (int)$_POST['delete_client'];
+    $recurrenceUse = $mysqli->prepare('SELECT 1 FROM recurring_task_rules WHERE client_id=? LIMIT 1');
+    $recurrenceUse->bind_param('i', $deleteId);
+    $recurrenceUse->execute();
+    if ($recurrenceUse->get_result()->num_rows > 0) {
+        header('Location: client_form.php?id=' . $deleteId . '&delete_error=recurrence');
+        exit;
+    }
+    $stmt = $mysqli->prepare('DELETE FROM clients WHERE id = ?');
     $stmt->bind_param('i', $deleteId);
     $stmt->execute();
     header('Location: clients.php');
@@ -18,9 +29,14 @@ $client = [
     'afm' => '',
     'category' => 'Ιδιώτης',
     'phone' => '',
-    'email' => ''
+    'email' => '',
+    'has_professional_profile' => 0, 'professional_is_active' => 1,
+    'professional_start_date' => '', 'professional_end_date' => '', 'professional_has_vat' => 0,
+    'professional_vat_type' => '', 'professional_has_payroll' => 0
 ];
-$saveError = '';
+$saveError = ($_GET['delete_error'] ?? '') === 'recurrence'
+    ? 'Ο πελάτης δεν μπορεί να διαγραφεί επειδή συνδέεται με ενεργό ή ιστορικό κανόνα επανάληψης.'
+    : '';
 
 if ($id) {
     $stmt = $mysqli->prepare("SELECT * FROM clients WHERE id = ?");
@@ -34,27 +50,49 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $client = [
         'name' => trim($_POST['name'] ?? ''),
         'afm' => trim($_POST['afm'] ?? ''),
-        'category' => $_POST['category'] ?? 'Ιδιώτης',
+        'category' => is_string($_POST['category'] ?? null) ? trim($_POST['category']) : '',
         'phone' => trim($_POST['phone'] ?? ''),
-        'email' => trim($_POST['email'] ?? '')
+        'email' => trim($_POST['email'] ?? ''),
+        'has_professional_profile' => isset($_POST['has_professional_profile']) ? 1 : 0,
+        'professional_is_active' => isset($_POST['professional_is_active']) ? 1 : 0,
+        'professional_start_date' => ($_POST['professional_start_date'] ?? '') ?: null,
+        'professional_end_date' => ($_POST['professional_end_date'] ?? '') ?: null,
+        'professional_has_vat' => isset($_POST['professional_has_vat']) ? 1 : 0,
+        'professional_vat_type' => (string)($_POST['professional_vat_type'] ?? '') ?: null,
+        'professional_has_payroll' => isset($_POST['professional_has_payroll']) ? 1 : 0
     ];
 
+    if (!crm_client_category_is_valid($client['category'])) {
+        $saveError = 'Επιλέξτε έγκυρη κατηγορία πελάτη.';
+    }
+
+    if ($client['has_professional_profile'] && !in_array($client['professional_vat_type'] ?? '', ['', 'Μηνιαίο', 'Τριμηνιαίο'], true)) {
+        $saveError = 'Επιλέξτε έγκυρο τύπο ΦΠΑ.';
+    }
+
     try {
+        if ($saveError !== '') {
+            throw new RuntimeException('Invalid professional profile');
+        }
         if ($id) {
             $stmt = $mysqli->prepare(
-                'UPDATE clients SET name=?, afm=?, category=?, phone=?, email=? WHERE id=?'
+                'UPDATE clients SET name=?, afm=?, category=?, phone=?, email=?, has_professional_profile=?, professional_is_active=?, professional_start_date=?, professional_end_date=?, professional_has_vat=?, professional_vat_type=?, professional_has_payroll=? WHERE id=?'
             );
             $stmt->bind_param(
-                'sssssi', $client['name'], $client['afm'], $client['category'],
-                $client['phone'], $client['email'], $id
+                'sssssiissisii', $client['name'], $client['afm'], $client['category'],
+                $client['phone'], $client['email'], $client['has_professional_profile'],
+                $client['professional_is_active'], $client['professional_start_date'], $client['professional_end_date'],
+                $client['professional_has_vat'], $client['professional_vat_type'], $client['professional_has_payroll'], $id
             );
         } else {
             $stmt = $mysqli->prepare(
-                'INSERT INTO clients (name, afm, category, phone, email) VALUES (?,?,?,?,?)'
+                'INSERT INTO clients (name, afm, category, phone, email, has_professional_profile, professional_is_active, professional_start_date, professional_end_date, professional_has_vat, professional_vat_type, professional_has_payroll) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)'
             );
             $stmt->bind_param(
-                'sssss', $client['name'], $client['afm'], $client['category'],
-                $client['phone'], $client['email']
+                'sssssiissisi', $client['name'], $client['afm'], $client['category'], $client['phone'], $client['email'],
+                $client['has_professional_profile'], $client['professional_is_active'],
+                $client['professional_start_date'], $client['professional_end_date'], $client['professional_has_vat'],
+                $client['professional_vat_type'], $client['professional_has_payroll']
             );
         }
 
@@ -64,9 +102,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
         header('Location: clients.php');
         exit;
-    } catch (mysqli_sql_exception $exception) {
-        error_log('Client save failed: ' . $exception->getMessage());
-        $saveError = 'Η αποθήκευση απέτυχε. Ελέγξτε τα στοιχεία και δοκιμάστε ξανά.';
+    } catch (Throwable $exception) {
+        if ($saveError === '') {
+            error_log('Client save failed: ' . $exception->getMessage());
+            $saveError = 'Η αποθήκευση απέτυχε. Δοκιμάστε ξανά.';
+        }
     }
 }
 
@@ -74,8 +114,9 @@ $pageTitle = $id ? 'Επεξεργασία Πελάτη' : 'Νέος Πελάτ�
 require 'includes/header.php';
 ?>
 
-<form method="post">
-    <input type="hidden" name="id" value="<?= htmlspecialchars($id) ?>">
+<form method="post" class="client-editor">
+    <?= csrf_field() ?>
+    <input type="hidden" name="id" value="<?= htmlspecialchars((string)$id, ENT_QUOTES, 'UTF-8') ?>">
     <div class="form-card">
         <?php if ($saveError): ?>
             <div role="alert" style="margin-bottom:16px;padding:12px;border-radius:6px;background:#f8d7da;color:#842029;">
@@ -92,34 +133,49 @@ require 'includes/header.php';
         <div class="form-row">
             <div class="form-group">
                 <label>ΑΦΜ</label>
-                <input type="text" name="afm" value="<?= htmlspecialchars($client['afm']) ?>">
+                <input type="text" name="afm" value="<?= htmlspecialchars($client['afm'] ?? '') ?>">
             </div>
             <div class="form-group">
                 <label>Κατηγορία</label>
                 <select name="category">
-                    <option <?= $client['category']=='Ιδιώτης' ? 'selected' : '' ?>>Ιδιώτης</option>
-                    <option <?= $client['category']=='Επιχείρηση' ? 'selected' : '' ?>>Επιχείρηση</option>
-                    <option <?= $client['category']=='Λοιπά' ? 'selected' : '' ?>>Λοιπά</option>
-                </select>
+                <?php foreach (crm_client_categories() as $categoryOption): ?>
+                    <option value="<?= htmlspecialchars($categoryOption, ENT_QUOTES, 'UTF-8') ?>" <?= ($client['category']) === $categoryOption ? 'selected' : '' ?>><?= htmlspecialchars($categoryOption, ENT_QUOTES, 'UTF-8') ?></option>
+                <?php endforeach; ?>
+            </select>
             </div>
         </div>
 
         <div class="form-row">
             <div class="form-group">
                 <label>Τηλέφωνο</label>
-                <input type="text" name="phone" value="<?= htmlspecialchars($client['phone']) ?>">
+                <input type="text" name="phone" value="<?= htmlspecialchars($client['phone'] ?? '') ?>">
             </div>
             <div class="form-group">
                 <label>Email</label>
-                <input type="email" name="email" value="<?= htmlspecialchars($client['email']) ?>">
+                <input type="email" name="email" value="<?= htmlspecialchars($client['email'] ?? '') ?>">
             </div>
         </div>
+
+        <fieldset class="client-professional-fields">
+            <legend>Επαγγελματικά στοιχεία</legend>
+            <div class="client-professional-inputs">
+                <div class="form-group"><label for="professional-start">Έναρξη</label><input id="professional-start" type="date" name="professional_start_date" value="<?= htmlspecialchars((string)($client['professional_start_date'] ?? ''), ENT_QUOTES, 'UTF-8') ?>"></div>
+                <div class="form-group"><label for="professional-end">Διακοπή</label><input id="professional-end" type="date" name="professional_end_date" value="<?= htmlspecialchars((string)($client['professional_end_date'] ?? ''), ENT_QUOTES, 'UTF-8') ?>"></div>
+                <div class="form-group"><label for="professional-vat-type">Τύπος ΦΠΑ</label><select id="professional-vat-type" name="professional_vat_type"><option value="">—</option><option value="Μηνιαίο" <?= ($client['professional_vat_type'] ?? '') === 'Μηνιαίο' ? 'selected' : '' ?>>Μηνιαίο</option><option value="Τριμηνιαίο" <?= ($client['professional_vat_type'] ?? '') === 'Τριμηνιαίο' ? 'selected' : '' ?>>Τριμηνιαίο</option></select></div>
+            </div>
+            <div class="client-professional-checkboxes">
+                <label class="client-checkbox"><input type="checkbox" name="professional_has_vat" value="1" <?= !empty($client['professional_has_vat']) ? 'checked' : '' ?>> ΦΠΑ</label>
+                <label class="client-checkbox"><input type="checkbox" name="has_professional_profile" value="1" <?= !empty($client['has_professional_profile']) ? 'checked' : '' ?>> Επαγγελματικό προφίλ</label>
+                <label class="client-checkbox"><input type="checkbox" name="professional_has_payroll" value="1" <?= !empty($client['professional_has_payroll']) ? 'checked' : '' ?>> Μισθοδοσία</label>
+                <label class="client-checkbox"><input type="checkbox" name="professional_is_active" value="1" <?= !empty($client['professional_is_active']) ? 'checked' : '' ?>> Ενεργός</label>
+            </div>
+        </fieldset>
 
         <div class="form-actions">
             <a href="clients.php" class="btn btn-secondary">Άκυρο</a>
             <?php if ($id): ?>
-                <a href="client_form.php?delete=<?= $id ?>" class="btn btn-danger"
-                   onclick="return confirm('Διαγραφή πελάτη;')">Διαγραφή</a>
+                <button type="submit" name="delete_client" value="<?= (int)$id ?>" class="btn btn-danger"
+                        onclick="return confirm('Διαγραφή πελάτη;')">Διαγραφή</button>
             <?php endif; ?>
             <button type="submit" class="btn btn-primary">Αποθήκευση</button>
         </div>

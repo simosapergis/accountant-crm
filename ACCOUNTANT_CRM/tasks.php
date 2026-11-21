@@ -1,68 +1,108 @@
 <?php
+require_once __DIR__ . '/includes/auth.php';
+if (isset($_GET['delete'])) {
+    require_post_method();
+}
 require_once "includes/db.php";
 require_once "includes/functions.php";
 
 $pageTitle = "Εργασίες";
 
 /* ---------------- ΦΙΛΤΡΑ ---------------- */
-$search     = $_GET['search'] ?? '';
-$status     = $_GET['status'] ?? '';
-$client_id  = $_GET['client'] ?? '';
-$partner_id = $_GET['partner'] ?? '';
+$searchInput = $_GET['search'] ?? '';
+$titleInput = $_GET['task_title'] ?? '';
+$paymentMethodInput = $_GET['payment_method'] ?? '';
+$statusInput = $_GET['status'] ?? '';
+$clientInput = $_GET['client'] ?? '';
+$partnerInput = $_GET['partner'] ?? '';
+$dateRangeInput = $_GET['date_range_type'] ?? '';
+$dateFromInput = $_GET['date_from'] ?? '';
+$dateToInput = $_GET['date_to'] ?? '';
+$search = is_string($searchInput) ? $searchInput : '';
+$task_title = is_string($titleInput) ? $titleInput : '';
+$payment_method = is_string($paymentMethodInput) ? $paymentMethodInput : '';
+$paymentMethodLabelFilter = null;
+$paymentMethodWithoutFilter = false;
+$paymentMethodFilterInvalid = false;
+if ($payment_method === 'none:') {
+    $paymentMethodWithoutFilter = true;
+} elseif (preg_match('/^label:([a-f0-9]+)$/Di', $payment_method, $paymentMethodMatches)
+    && strlen($paymentMethodMatches[1]) % 2 === 0) {
+    $paymentMethodLabelFilter = hex2bin($paymentMethodMatches[1]);
+    $paymentMethodFilterInvalid = $paymentMethodLabelFilter === false;
+} elseif ($payment_method !== '') {
+    $paymentMethodFilterInvalid = true;
+}
+$status = is_string($statusInput) ? $statusInput : '';
+$client_id = is_string($clientInput) ? $clientInput : '';
+$partner_id = is_string($partnerInput) ? $partnerInput : '';
+$date_range_type = is_string($dateRangeInput) ? $dateRangeInput : '';
+$date_from = is_string($dateFromInput) ? $dateFromInput : '';
+$date_to = is_string($dateToInput) ? $dateToInput : '';
 
-$date_range_type = $_GET['date_range_type'] ?? '';
-$date_from       = $_GET['date_from'] ?? '';
-$date_to         = $_GET['date_to'] ?? '';
-
-$where = " WHERE 1=1 ";
+$conditions = [];
+$params = [];
 
 if ($search != "") {
-    $s = $mysqli->real_escape_string($search);
-    $where .= " AND t.title LIKE '%$s%'";
+    $conditions[] = 't.title LIKE ?';
+    $params[] = '%' . $search . '%';
+}
+
+if ($task_title !== '') {
+    $conditions[] = 't.title = ?';
+    $params[] = $task_title;
+}
+
+if ($paymentMethodWithoutFilter) {
+    $conditions[] = '(t.payment_method_label IS NULL OR TRIM(t.payment_method_label) = ?)';
+    $params[] = '';
+} elseif ($paymentMethodLabelFilter !== null && $paymentMethodLabelFilter !== false) {
+    $conditions[] = 't.payment_method_label = ?';
+    $params[] = $paymentMethodLabelFilter;
+} elseif ($paymentMethodFilterInvalid) {
+    $conditions[] = '1 = 0';
 }
 
 if ($status != "") {
-    $s = $mysqli->real_escape_string($status);
-    $where .= " AND t.status = '$s'";
+    $conditions[] = 't.status = ?';
+    $params[] = $status;
 }
 
 if ($client_id != "") {
-    $cid = (int)$client_id;
-    $where .= " AND t.client_id = $cid";
+    $conditions[] = 't.client_id = ?';
+    $params[] = (int)$client_id;
 }
 
 if ($partner_id != "") {
-    $pid = (int)$partner_id;
-    $where .= " AND t.partner_id = $pid";
+    $conditions[] = 't.partner_id = ?';
+    $params[] = (int)$partner_id;
 }
 
 /* ---------------- ΦΙΛΤΡΑ ΗΜΕΡΟΜΗΝΙΑΣ ---------------- */
 
-if ($date_range_type == "today") {
-    $where .= " AND t.task_date = CURDATE() ";
+if ($date_range_type === "today") {
+    $conditions[] = 't.task_date = CURDATE()';
 }
 
-if ($date_range_type == "this_week") {
-    $where .= " AND YEARWEEK(t.task_date, 1) = YEARWEEK(CURDATE(), 1) ";
+if ($date_range_type === "this_week") {
+    $conditions[] = 'YEARWEEK(t.task_date, 1) = YEARWEEK(CURDATE(), 1)';
 }
 
-if ($date_range_type == "this_month") {
-    $where .= " AND MONTH(t.task_date) = MONTH(CURDATE())
-                AND YEAR(t.task_date) = YEAR(CURDATE()) ";
+if ($date_range_type === "this_month") {
+    $conditions[] = 'MONTH(t.task_date) = MONTH(CURDATE()) AND YEAR(t.task_date) = YEAR(CURDATE())';
 }
 
-if ($date_range_type == "prev_month") {
-    $where .= "
-        AND MONTH(t.task_date) = MONTH(CURDATE() - INTERVAL 1 MONTH)
-        AND YEAR(t.task_date)  = YEAR(CURDATE() - INTERVAL 1 MONTH)
-    ";
+if ($date_range_type === "prev_month") {
+    $conditions[] = 'MONTH(t.task_date) = MONTH(CURDATE() - INTERVAL 1 MONTH) AND YEAR(t.task_date) = YEAR(CURDATE() - INTERVAL 1 MONTH)';
 }
 
-if ($date_range_type == "custom" && $date_from && $date_to) {
-    $f = $mysqli->real_escape_string($date_from);
-    $t = $mysqli->real_escape_string($date_to);
-    $where .= " AND t.task_date BETWEEN '$f' AND '$t' ";
+if ($date_range_type === "custom" && $date_from !== '' && $date_to !== '') {
+    $conditions[] = 't.task_date BETWEEN ? AND ?';
+    $params[] = $date_from;
+    $params[] = $date_to;
 }
+
+$where = $conditions ? ' WHERE ' . implode(' AND ', $conditions) : '';
 
 /* ---------------- QUERY ---------------- */
 $sql = "
@@ -76,7 +116,9 @@ $sql = "
     ORDER BY t.task_date DESC, t.id DESC
 ";
 
-$result = $mysqli->query($sql);
+$stmt = $mysqli->prepare($sql);
+$stmt->execute($params);
+$result = $stmt->get_result();
 
 /* Μεταφέρουμε αποτελέσματα σε array */
 $tasks = [];
@@ -95,6 +137,8 @@ while ($row = $result->fetch_assoc()) {
 
 $clientsRes  = $mysqli->query("SELECT id,name FROM clients ORDER BY name");
 $partnersRes = $mysqli->query("SELECT id,fullname FROM partners ORDER BY fullname");
+$taskTitlesRes = $mysqli->query("SELECT DISTINCT title FROM tasks WHERE title IS NOT NULL AND title <> '' ORDER BY title");
+$paymentMethodsRes = $mysqli->query("SELECT DISTINCT payment_method_label FROM tasks WHERE payment_method_label IS NOT NULL AND TRIM(payment_method_label) <> '' ORDER BY payment_method_label");
 
 require "includes/header.php";
 ?>
@@ -212,6 +256,11 @@ require "includes/header.php";
 
 <div class="page-container">
 
+    <?php if (!empty($_SESSION['flash_message'])): ?>
+        <div class="alert alert-success" role="status"><?= htmlspecialchars((string)$_SESSION['flash_message'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?></div>
+        <?php unset($_SESSION['flash_message']); ?>
+    <?php endif; ?>
+
     <!-- Νέα εργασία -->
     <div class="new-task-top">
         <a href="task_form.php" class="new-task-btn">+ Νέα Εργασία</a>
@@ -224,6 +273,28 @@ require "includes/header.php";
 
             <input type="text" name="search" placeholder="Αναζήτηση..."
                    value="<?= htmlspecialchars($search) ?>">
+
+            <select name="task_title" aria-label="Φίλτρο τίτλου εργασίας">
+                <option value="">Τίτλος εργασίας</option>
+                <?php while ($titleOption = $taskTitlesRes->fetch_assoc()): ?>
+                    <?php $optionTitle = (string)$titleOption['title']; ?>
+                    <option value="<?= htmlspecialchars($optionTitle, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?>" <?= $task_title === $optionTitle ? 'selected' : '' ?>>
+                        <?= htmlspecialchars($optionTitle, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?>
+                    </option>
+                <?php endwhile; ?>
+            </select>
+
+            <select name="payment_method" aria-label="Φίλτρο μέσου πληρωμής">
+                <option value="">Μέσο πληρωμής</option>
+                <option value="none:" <?= $paymentMethodWithoutFilter ? 'selected' : '' ?>>Χωρίς μέσο</option>
+                <?php while ($methodOption = $paymentMethodsRes->fetch_assoc()): ?>
+                    <?php $optionMethod = (string)$methodOption['payment_method_label']; ?>
+                    <?php $encodedMethod = 'label:' . bin2hex($optionMethod); ?>
+                    <option value="<?= htmlspecialchars($encodedMethod, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?>" <?= $payment_method === $encodedMethod ? 'selected' : '' ?>>
+                        <?= htmlspecialchars($optionMethod, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?>
+                    </option>
+                <?php endwhile; ?>
+            </select>
 
             <select name="status">
                 <option value="">Κατάσταση</option>
@@ -301,6 +372,7 @@ require "includes/header.php";
                     <th>Συνεργάτης</th>
                     <th>Αμοιβή</th>
                     <th>Είσπραξη</th>
+                    <th>Μέσο είσπραξης</th>
                     <th>Υπόλοιπο</th>
                     <th style="text-align:center;">Ενέργειες</th>
                 </tr>
@@ -321,12 +393,16 @@ require "includes/header.php";
 
                     <td><?= number_format($row['fee'],2,',','.') ?> €</td>
                     <td><?= number_format($row['collected'],2,',','.') ?> €</td>
+                    <td><?= htmlspecialchars((string)($row['payment_method_label'] ?? ''), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?></td>
                     <td><?= number_format($row['balance'],2,',','.') ?> €</td>
 
                     <td class="task-actions">
                         <a class="icon-btn blue" href="task_form.php?id=<?= $row['id'] ?>">✏️</a>
-                        <a class="icon-btn red" href="tasks.php?delete=<?= $row['id'] ?>"
-                           onclick="return confirm('Διαγραφή εργασίας;')">🗑</a>
+                        <form method="post" action="task_form.php" style="display:inline;">
+                            <?= csrf_field() ?>
+                            <button class="icon-btn red" type="submit" name="delete_task" value="<?= (int)$row['id'] ?>"
+                                    onclick="return confirm('Διαγραφή εργασίας;')">🗑</button>
+                        </form>
                     </td>
                 </tr>
             <?php endforeach; ?>
@@ -370,14 +446,17 @@ require "includes/header.php";
                 <div class="mobile-card-amounts">
                     <span><strong>Αμοιβή:</strong> <?= number_format($row['fee'],2,',','.') ?> €</span>
                     <span><strong>Είσπραξη:</strong> <?= number_format($row['collected'],2,',','.') ?> €</span>
+                    <span><strong>Μέσο είσπραξης:</strong> <?= htmlspecialchars((string)($row['payment_method_label'] ?? '—'), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?></span>
                     <span><strong>Υπόλοιπο:</strong> <?= number_format($row['balance'],2,',','.') ?> €</span>
                 </div>
 
                 <div class="mobile-card-actions">
                     <a class="icon-btn blue" href="task_form.php?id=<?= $row['id'] ?>">✏️</a>
-                    <a class="icon-btn red"
-                       href="tasks.php?delete=<?= $row['id'] ?>"
-                       onclick="return confirm('Διαγραφή εργασίας;')">🗑</a>
+                    <form method="post" action="task_form.php" style="display:inline;">
+                        <?= csrf_field() ?>
+                        <button class="icon-btn red" type="submit" name="delete_task" value="<?= (int)$row['id'] ?>"
+                                onclick="return confirm('Διαγραφή εργασίας;')">🗑</button>
+                    </form>
                 </div>
 
             </div>

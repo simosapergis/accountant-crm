@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/includes/auth.php';
 require_once "includes/db.php";
 require_once "includes/functions.php";
 
@@ -352,8 +353,8 @@ require "includes/header.php";
                 <h2><?= $monthsGreek[$month] . ' ' . $year ?></h2>
             <?php elseif ($view === 'week'): ?>
                 <?php
-                    $weekStartLabel = date("d/m/Y", $weekDays[0]['ts']);
-                    $weekEndLabel   = date("d/m/Y", $weekDays[6]['ts']);
+                    $weekStartLabel = date("d-m-Y", $weekDays[0]['ts']);
+                    $weekEndLabel   = date("d-m-Y", $weekDays[6]['ts']);
                 ?>
                 <h2>Εβδομάδα: <?= $weekStartLabel ?> - <?= $weekEndLabel ?></h2>
             <?php else: // day ?>
@@ -361,7 +362,7 @@ require "includes/header.php";
                     $tsDay  = mktime(0,0,0,$month,$day,$year);
                     $dowDay = (int)date("N",$tsDay);
                 ?>
-                <h2><?= $daysGreekFull[$dowDay] . ' ' . sprintf("%02d/%02d/%04d",$day,$month,$year) ?></h2>
+                <h2><?= $daysGreekFull[$dowDay] . ' ' . sprintf("%02d-%02d-%04d",$day,$month,$year) ?></h2>
             <?php endif; ?>
         </div>
 
@@ -452,7 +453,7 @@ require "includes/header.php";
             ?>
                 <div class="calendar-cell">
                     <div class="calendar-day-number">
-                        <?= $daysGreekShort[$dow-1] . ' ' . sprintf("%02d/%02d",$dD,$dM) ?>
+                        <?= $daysGreekShort[$dow-1] . ' ' . sprintf("%02d-%02d-%04d",$dD,$dM,$dY) ?>
                     </div>
 
                     <?php if (!empty($tasksByDay[$key])): ?>
@@ -486,6 +487,7 @@ require "includes/header.php";
                         <th>Κατάσταση</th>
                         <th>Αμοιβή</th>
                         <th>Είσπραξη</th>
+                        <th>Μέσο είσπραξης</th>
                         <th>Ενέργειες</th>
                     </tr>
                 </thead>
@@ -506,6 +508,7 @@ require "includes/header.php";
                             <td><?= htmlspecialchars($t['status']) ?></td>
                             <td><?= number_format($t['fee'],2,',','.') ?> €</td>
                             <td><?= number_format($t['collected'],2,',','.') ?> €</td>
+                            <td><?= htmlspecialchars((string)($t['payment_method_label'] ?? ''), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?></td>
                             <td class="task-actions">
                                 <a class="icon-btn gray" href="task_form.php?id=<?= $t['id'] ?>">👁</a>
                                 <a class="icon-btn blue" href="task_form.php?id=<?= $t['id'] ?>">✏️</a>
@@ -514,7 +517,7 @@ require "includes/header.php";
                     <?php endwhile; ?>
                 <?php else: ?>
                     <tr>
-                        <td colspan="7" style="text-align:center;">Δεν υπάρχουν εργασίες για αυτή την ημέρα.</td>
+                        <td colspan="8" style="text-align:center;">Δεν υπάρχουν εργασίες για αυτή την ημέρα.</td>
                     </tr>
                 <?php endif; ?>
                 </tbody>

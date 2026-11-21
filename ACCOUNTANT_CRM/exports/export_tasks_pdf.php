@@ -1,36 +1,56 @@
 <?php
-require_once '../includes/db.php';
-require_once '../includes/functions.php';
-require_once "../includes/auth.php";
+require_once dirname(__DIR__) . '/includes/auth.php';
+require_once dirname(__DIR__) . '/includes/export_filters.php';
+require_once dirname(__DIR__) . '/includes/db.php';
+require_once dirname(__DIR__) . '/includes/functions.php';
 
 
 // Φίλτρα (ίδια λογική με tasks.php)
-$search     = $_GET['search'] ?? '';
-$status     = $_GET['status'] ?? '';
-$client_id  = $_GET['client'] ?? '';
-$partner_id = $_GET['partner'] ?? '';
+$search     = crm_export_string_filter('search');
+$status     = crm_export_string_filter('status');
+$client_id  = crm_export_optional_id('client');
+$partner_id = crm_export_optional_id('partner');
 
-$where = " WHERE 1=1 ";
+$date_range_type = crm_export_string_filter('date_range_type');
+$date_from = crm_export_string_filter('date_from');
+$date_to = crm_export_string_filter('date_to');
+$conditions = [];
+$params = [];
 
 if ($search != "") {
-    $s = $mysqli->real_escape_string($search);
-    $where .= " AND t.title LIKE '%$s%'";
+    $conditions[] = 't.title LIKE ?';
+    $params[] = '%' . $search . '%';
 }
 
 if ($status != "") {
-    $s = $mysqli->real_escape_string($status);
-    $where .= " AND t.status = '$s'";
+    $conditions[] = 't.status = ?';
+    $params[] = $status;
 }
 
-if ($client_id != "") {
-    $cid = (int)$client_id;
-    $where .= " AND t.client_id = $cid";
+if ($client_id !== null) {
+    $conditions[] = 't.client_id = ?';
+    $params[] = $client_id;
 }
 
-if ($partner_id != "") {
-    $pid = (int)$partner_id;
-    $where .= " AND t.partner_id = $pid";
+if ($partner_id !== null) {
+    $conditions[] = 't.partner_id = ?';
+    $params[] = $partner_id;
 }
+// Ημερομηνίες
+if ($date_range_type == "today") {
+    $conditions[] = 't.task_date = CURDATE()';
+} elseif ($date_range_type == "this_week") {
+    $conditions[] = 'YEARWEEK(t.task_date, 1) = YEARWEEK(CURDATE(), 1)';
+} elseif ($date_range_type == "this_month") {
+    $conditions[] = 'MONTH(t.task_date)=MONTH(CURDATE()) AND YEAR(t.task_date)=YEAR(CURDATE())';
+} elseif ($date_range_type == "prev_month") {
+    $conditions[] = 'MONTH(t.task_date)=MONTH(CURDATE() - INTERVAL 1 MONTH) AND YEAR(t.task_date)=YEAR(CURDATE() - INTERVAL 1 MONTH)';
+} elseif ($date_range_type == "custom" && $date_from && $date_to) {
+    $conditions[] = 't.task_date BETWEEN ? AND ?';
+    $params[] = $date_from;
+    $params[] = $date_to;
+}
+$where = $conditions ? ' WHERE ' . implode(' AND ', $conditions) : '';
 
 $sql = "
     SELECT t.*, c.name AS client_name, p.fullname AS partner_name
@@ -40,7 +60,9 @@ $sql = "
     $where
     ORDER BY t.task_date DESC
 ";
-$res = $mysqli->query($sql);
+$stmt = $mysqli->prepare($sql);
+$stmt->execute($params);
+$res = $stmt->get_result();
 ?>
 <!doctype html>
 <html lang="el">
@@ -70,6 +92,7 @@ $res = $mysqli->query($sql);
             <th>Κατάσταση</th>
             <th>Αμοιβή</th>
             <th>Είσπραξη</th>
+            <th>Μέσο είσπραξης</th>
             <th>Υπόλοιπο</th>
         </tr>
     </thead>
@@ -86,12 +109,13 @@ $res = $mysqli->query($sql);
     ?>
         <tr>
             <td><?= greekDateFromDb($row['task_date']) ?></td>
-            <td><?= htmlspecialchars($row['title']) ?></td>
-            <td><?= htmlspecialchars($row['client_name']) ?></td>
-            <td><?= htmlspecialchars($row['partner_name']) ?></td>
-            <td><?= htmlspecialchars($row['status']) ?></td>
+            <td><?= htmlspecialchars((string)($row['title'] ?? ''), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?></td>
+            <td><?= htmlspecialchars((string)($row['client_name'] ?? ''), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?></td>
+            <td><?= htmlspecialchars((string)($row['partner_name'] ?? ''), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?></td>
+            <td><?= htmlspecialchars((string)($row['status'] ?? ''), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?></td>
             <td><?= number_format($row['fee'], 2, ',', '.') ?> €</td>
             <td><?= number_format($row['collected'], 2, ',', '.') ?> €</td>
+            <td><?= htmlspecialchars((string)($row['payment_method_label'] ?? ''), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?></td>
             <td><?= number_format($balance, 2, ',', '.') ?> €</td>
         </tr>
     <?php endwhile; ?>
@@ -102,6 +126,7 @@ $res = $mysqli->query($sql);
             <td colspan="5" style="font-weight:bold;">Σύνολα</td>
             <td><?= number_format($sum_fee, 2, ',', '.') ?> €</td>
             <td><?= number_format($sum_collected, 2, ',', '.') ?> €</td>
+            <td></td>
             <td><?= number_format($sum_fee - $sum_collected, 2, ',', '.') ?> €</td>
         </tr>
     </tfoot>

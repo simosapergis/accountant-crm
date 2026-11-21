@@ -55,11 +55,22 @@ CREATE TABLE IF NOT EXISTS `clients` (
   `id` int(11) NOT NULL AUTO_INCREMENT,
   `name` varchar(255) NOT NULL,
   `afm` varchar(20) DEFAULT NULL,
-  `category` enum('Ιδιώτης','Επιχείρηση','Λοιπά') DEFAULT 'Ιδιώτης',
+  `category` enum('Ιδιώτης','Ατομική Επιχείρηση','Εταιρεία') DEFAULT 'Ιδιώτης',
   `phone` varchar(50) DEFAULT NULL,
   `email` varchar(255) DEFAULT NULL,
+  `has_professional_profile` tinyint(1) NOT NULL DEFAULT 0,
+  `professional_code` varchar(50) DEFAULT NULL,
+  `professional_is_active` tinyint(1) NOT NULL DEFAULT 1,
+  `professional_start_date` date DEFAULT NULL,
+  `professional_end_date` date DEFAULT NULL,
+  `professional_has_vat` tinyint(1) NOT NULL DEFAULT 0,
+  `professional_vat_type` enum('Μηνιαίο','Τριμηνιαίο') DEFAULT NULL,
+  `professional_has_payroll` tinyint(1) NOT NULL DEFAULT 0,
+  `legacy_professional_id` int(11) DEFAULT NULL,
   `created_at` timestamp NOT NULL DEFAULT current_timestamp(),
-  PRIMARY KEY (`id`)
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uq_clients_professional_code` (`professional_code`),
+  UNIQUE KEY `uq_clients_legacy_professional_id` (`legacy_professional_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
 -- --------------------------------------------------------
@@ -168,13 +179,13 @@ DROP TABLE IF EXISTS `users`;
 CREATE TABLE IF NOT EXISTS `users` (
   `id` int(11) NOT NULL AUTO_INCREMENT,
   `username` varchar(50) NOT NULL,
-  `password` varchar(255) CHARACTER SET latin1 COLLATE latin1_general_ci NOT NULL,
+  `password` varchar(255) NOT NULL,
   `fullname` varchar(100) NOT NULL,
   `role` enum('admin','user') DEFAULT 'user',
   `created_at` timestamp NOT NULL DEFAULT current_timestamp(),
   PRIMARY KEY (`id`),
   UNIQUE KEY `username` (`username`)
-) ENGINE=InnoDB DEFAULT CHARSET=latin1 COLLATE=latin1_swedish_ci;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
 --
 -- Περιορισμοί για άχρηστους πίνακες

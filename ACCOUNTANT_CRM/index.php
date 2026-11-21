@@ -1,8 +1,9 @@
 <?php
+require_once __DIR__ . '/includes/auth.php';
+require_once __DIR__ . '/includes/client_categories.php';
 $pageTitle = 'Αρχική';
 require_once 'includes/db.php';
 require_once 'includes/functions.php';
-require_once "includes/auth.php";
 
 /* ---------------- DASHBOARD STATS ---------------- */
 $res = $mysqli->query("
@@ -40,10 +41,12 @@ require 'includes/header.php';
         <div class="card-value"><?= (int)$stats['inprogress_tasks'] ?></div>
     </div>
 
-    <div class="card card-yellow">
+    <a class="card card-yellow dashboard-pending-link"
+       href="clients.php?balance=positive&amp;sort=balance"
+       aria-label="Προβολή πελατών με θετικό υπόλοιπο από την αναμονή εξόφλησης">
         <h3>Αναμονή εξόφλησης</h3>
         <div class="card-value"><?= (int)$stats['pending_tasks'] ?></div>
-    </div>
+    </a>
 </div>
 
 <div class="cards-row">
@@ -57,10 +60,12 @@ require 'includes/header.php';
         <div class="card-value"><?= formatMoney($stats['total_collected']) ?></div>
     </div>
 
-    <div class="card card-dark">
+    <a class="card card-dark dashboard-balance-link"
+       href="clients.php?balance=positive&amp;sort=balance"
+       aria-label="Προβολή πελατών με υπόλοιπο">
         <h3>Υπόλοιπο</h3>
         <div class="card-value"><?= formatMoney($balance) ?></div>
-    </div>
+    </a>
 </div>
 
 <!-- ===========================================================
@@ -138,9 +143,35 @@ require 'includes/header.php';
         <input type="text" name="search" placeholder="Αναζήτηση...">
 
         <select name="category">
-            <option value="">Κατηγορία</option>
-            <option>Ιδιώτης</option>
-            <option>Επιχείρηση</option>
+                <option value="">Κατηγορία</option>
+                <?php foreach (crm_client_categories() as $categoryOption): ?>
+                    <option value="<?= htmlspecialchars($categoryOption, ENT_QUOTES, 'UTF-8') ?>"><?= htmlspecialchars($categoryOption, ENT_QUOTES, 'UTF-8') ?></option>
+                <?php endforeach; ?>
+            </select>
+
+
+        <select name="is_active">
+            <option value="">Κατάσταση πελάτη</option>
+            <option value="1">Ενεργός</option>
+            <option value="0">Ανενεργός</option>
+        </select>
+
+        <select name="vat">
+            <option value="">ΦΠΑ</option>
+            <option value="yes">Με ΦΠΑ</option>
+            <option value="no">Χωρίς ΦΠΑ</option>
+        </select>
+
+        <select name="vat_type">
+            <option value="">Τύπος ΦΠΑ</option>
+            <option value="Μηνιαίο">Μηνιαίο</option>
+            <option value="Τριμηνιαίο">Τριμηνιαίο</option>
+        </select>
+
+        <select name="payroll">
+            <option value="">Μισθοδοσία</option>
+            <option value="yes">Με μισθοδοσία</option>
+            <option value="no">Χωρίς μισθοδοσία</option>
         </select>
 
         <select name="balance">
@@ -157,7 +188,7 @@ require 'includes/header.php';
             <option value="tasks">Αριθμός εργασιών</option>
         </select>
 
-        <button type="submit" formaction="exports/export_clients_excel.php" formtarget="_blank" class="filter-btn">
+        <button type="submit" formaction="exports/export_clients_excel.php" formtarget="_blank" class="filter-btn client-export-btn">
             ⬇ Excel
         </button>
 
