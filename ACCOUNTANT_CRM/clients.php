@@ -322,7 +322,6 @@ require 'includes/header.php';
                 <?php endforeach; ?>
             </select>
 
-            <select name="entity"><option value="">Τύπος πελάτη</option><option value="private" <?= $entity==='private' ? 'selected' : '' ?>>Ιδιώτης</option><option value="professional" <?= $entity==='professional' ? 'selected' : '' ?>>Επαγγελματίας</option></select>
 
             <select name="is_active"><option value="">Κατάσταση πελάτη</option><option value="1" <?= $isActive==='1' ? 'selected' : '' ?>>Ενεργός</option><option value="0" <?= $isActive==='0' ? 'selected' : '' ?>>Ανενεργός</option></select>
             <select name="vat"><option value="">ΦΠΑ</option><option value="yes" <?= $vat==='yes' ? 'selected' : '' ?>>Με ΦΠΑ</option><option value="no" <?= $vat==='no' ? 'selected' : '' ?>>Χωρίς ΦΠΑ</option></select>

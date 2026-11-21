@@ -1,5 +1,27 @@
 # ElMiCo CRM - Κατάσταση υλοποίησης
 
+### Client filter release follow-up - 22 November 2026
+
+The user requested committing the filter simplification and preparing a new deployment ZIP, with the category label left as «Κατηγορία».
+No category label or Excel header was renamed.
+The preceding browser check covers both affected pages and category selection/export links; PHP syntax and whitespace checks passed again before committing.
+The follow-up package is generated from the committed application tree, with explicit 0644 files and 0755 directories, without vendor/private configuration or local data.
+Release-specific instructions, exact commit, per-file hashes and ZIP checksum are stored alongside the package in the ignored `releases/2026-11-22/client-filter-update/` directory.
+There is no new migration or dependency change relative to the previous permissions-corrected package.
+The production deployment remains a user action; no server files, database or schedules were modified here.
+
+### CLT-06 / AT-63 client filter simplification - 22 November 2026
+
+Removed the visible `entity` / «Τύπος πελάτη» dropdown from both `index.php` and `clients.php`, as requested by the user.
+The category dropdown remains available with the three approved categories.
+Kept the existing backend `entity` handling for legacy professional redirects and exports.
+Native browser verification on the local `/crm/` environment confirmed the selector is absent on both pages.
+Selected «Ιδιώτης» on the clients page, submitted the search for the existing fictional `W01 Fixture Client`, and verified the record remains visible and both export links carry the selected category.
+Visually inspected the resulting filter layout and saved a screenshot in the ignored `outputs/client-filter-ui/` directory.
+`php -l ACCOUNTANT_CRM/clients.php`, `php -l ACCOUNTANT_CRM/index.php` and `git -c core.whitespace=cr-at-eol diff --check` passed.
+No new automated test was added for this small presentation change; verification used the actual browser flow.
+No database changes, migration, production deployment, new release ZIP or Git commit was performed.
+
 ### Production 403 diagnosis and archive permission correction - 22 November 2026
 
 Read-only public HTTP requests confirmed the reported 403 at `/crm`, `/crm/`, `/crm/index.php`, `/crm/login.php` and `/crm/assets/style.css`, while the main site returned 200.

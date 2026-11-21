@@ -149,11 +149,6 @@ require 'includes/header.php';
                 <?php endforeach; ?>
             </select>
 
-        <select name="entity">
-            <option value="">Τύπος πελάτη</option>
-            <option value="private">Ιδιώτης</option>
-            <option value="professional">Επαγγελματίας</option>
-        </select>
 
         <select name="is_active">
             <option value="">Κατάσταση πελάτη</option>
