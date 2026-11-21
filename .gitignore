@@ -9,6 +9,7 @@
 /tests/e2e/node_modules/
 
 # User data and generated output
+*.xlsx
 /ACCOUNTANT_CRM/uploads/
 /ACCOUNTANT_CRM/exports/*.csv
 /ACCOUNTANT_CRM/exports/*.xlsx
