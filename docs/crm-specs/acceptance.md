@@ -228,3 +228,24 @@
 Το 85% διατηρείται ως βοηθητικός στόχος αναφοράς για τις νέες domain/security μονάδες και όχι ως αυτόνομο όριο PASS ή υποκατάστατο των κριτηρίων αποδοχής.
 Η αναφορά κάλυψης επισημαίνει ουσιώδη κενά και εξαιρέσεις χωρίς τεχνητά tests για επίτευξη ποσοστού ή προσχηματική κάλυψη όλου του legacy UI.
 Ακάλυπτη κρίσιμη συμπεριφορά αποτρέπει PASS ακόμη και αν το συνολικό ποσοστό είναι υψηλό.
+
+## Client category upgrade
+
+- **AT-65 / CLT-09:** All category dropdowns offer exactly the three approved categories; valid choices save, and invalid form categories are rejected without creating/updating a client.
+- **AT-66 / CLT-09:** Migration maps both legacy values correctly, preserves existing IDs and other fields, accepts `Εταιρεία`, rejects unsupported database values and is safe to rerun.
+- **AT-67 / CLT-09:** Legacy and current XLSX imports normalize approved old labels, reject unknown labels atomically, and exported records retain their stored category; legacy category filter URLs select the mapped category.
+
+## Date display
+
+- **AT-68 / UI-DATE-01:** A stored `1986-03-12` displays as `12-03-1986`; null, zero and invalid dates remain empty, and valid leap days are preserved.
+- Client table/cards, shared task/partner/diary dates, calendar date labels and client/professional report dates use the approved display format without changing stored/filter/form values.
+- XLSX cells remain numeric sortable dates formatted `dd-mm-yyyy`, PDF dates fit on one line, and import parsing supports both slash and hyphen day-first dates alongside ISO and numeric Excel dates.
+
+## Code-free clients
+
+- **AT-69 / CLT-10:** The 11-column import saves the 2 supplied clients with all fields correctly mapped and `professional_code IS NULL`.
+- Old 12-/8-column imports accept blank or repeated codes and do not use those codes for deduplication.
+- Missing names and invalid headers reject the complete batch without partial writes.
+- Entirely empty rows, including formatted trailing rows, are ignored; a partially filled row without a name still rejects the complete batch.
+- A workbook with 184 clients and unused column dimensions extending to XFD imports successfully with PHP `memory_limit=128M`.
+- Client and legacy professional forms save without a code, and professional reports contain no code column.

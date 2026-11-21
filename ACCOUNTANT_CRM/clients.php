@@ -1,5 +1,6 @@
 <?php
 require_once __DIR__ . '/includes/auth.php';
+require_once __DIR__ . '/includes/client_categories.php';
 $pageTitle = 'Πελάτες';
 require_once 'includes/db.php';
 require_once 'includes/functions.php';
@@ -16,6 +17,7 @@ $vatTypeInput = $_GET['vat_type'] ?? '';
 $payrollInput = $_GET['payroll'] ?? '';
 $search = is_string($searchInput) ? $searchInput : '';
 $category = is_string($categoryInput) ? $categoryInput : '';
+$category = crm_client_category_normalize($category);
 $balanceF = is_string($balanceInput) ? $balanceInput : ''; // positive / zero / all
 $sort = is_string($sortInput) ? $sortInput : '';
 $entity = is_string($entityInput) ? $entityInput : '';
@@ -30,9 +32,9 @@ $conditions = [];
 $params = [];
 
 if ($search !== '') {
-    $conditions[] = '(c.name LIKE ? OR c.professional_code LIKE ? OR c.afm LIKE ? OR c.phone LIKE ? OR c.email LIKE ?)';
+    $conditions[] = '(c.name LIKE ? OR c.afm LIKE ? OR c.phone LIKE ? OR c.email LIKE ?)';
     $searchPattern = '%' . $search . '%';
-    for ($i = 0; $i < 5; $i++) $params[] = $searchPattern;
+    for ($i = 0; $i < 4; $i++) $params[] = $searchPattern;
 }
 
 if ($category !== '') {
@@ -119,6 +121,25 @@ require 'includes/header.php';
     margin: 0 0 16px;
 }
 .clients-page .clients-action-downloads { display: flex; flex-wrap: wrap; gap: 10px; }
+.clients-page .clients-action-downloads .client-transfer-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    min-height: 40px;
+    padding: 8px 16px;
+    border: 0;
+    border-radius: 9px;
+    color: #fff;
+    font-size: 14px;
+    font-weight: 600;
+    text-decoration: none;
+}
+.clients-page .client-transfer-import { background: #ff9f1c; }
+.clients-page .client-transfer-excel { background: #28a745; }
+.clients-page .client-transfer-pdf { background: #dc3545; }
+.clients-page .client-transfer-btn:hover { filter: brightness(.92); }
+.clients-page .client-transfer-btn:focus-visible { outline: 3px solid #005fcc; outline-offset: 3px; }
 .clients-page .clients-actions > a {
     min-height: 42px;
     padding: 0 16px;
@@ -147,35 +168,20 @@ require 'includes/header.php';
 .clients-page .desktop-table table {
     table-layout: fixed;
     width: 100%;
-    min-width: 0;
+    min-width: 1200px;
 }
 .clients-page .desktop-table th,
 .clients-page .desktop-table td {
-    width: 7%;
-    max-width: 7%;
+    width: calc(100% / 13);
+    max-width: calc(100% / 13);
     white-space: normal;
     overflow-wrap: break-word;
     padding-left: 5px;
     padding-right: 5px;
 }
-.clients-page .desktop-table th:nth-child(1),
-.clients-page .desktop-table td:nth-child(1) {
-    width: 12%;
-    max-width: 12%;
-}
-.clients-page .desktop-table th:nth-child(5),
-.clients-page .desktop-table td:nth-child(5) {
-    width: 14%;
-    max-width: 14%;
+.clients-page .desktop-table th {
+    white-space: nowrap;
     overflow-wrap: normal;
-    word-break: normal;
-}
-.clients-page .desktop-table th:nth-child(6),
-.clients-page .desktop-table td:nth-child(6),
-.clients-page .desktop-table th:nth-child(9),
-.clients-page .desktop-table td:nth-child(9) {
-    width: 3.5%;
-    max-width: 3.5%;
 }
 .clients-page .filters-row input,
 .clients-page .filters-row select,
@@ -287,9 +293,9 @@ require 'includes/header.php';
 
     <div class="new-task-top clients-actions" aria-label="Ενέργειες πελατών">
         <div class="clients-action-downloads">
-        <a href="exports/export_clients_pdf.php?<?= htmlspecialchars(http_build_query($_GET), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?>" class="btn btn-secondary" title="Λήψη λίστας πελατών σε PDF">Λήψη PDF</a>
-        <a href="exports/export_clients_excel.php?<?= htmlspecialchars(http_build_query($_GET), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?>" class="btn btn-success" title="Λήψη λίστας πελατών σε Excel">Λήψη Excel</a>
-        <a href="imports/import_active_professionals.php" class="btn btn-warning">Εισαγωγή από Excel</a>
+        <a href="imports/import_active_professionals.php" class="client-transfer-btn client-transfer-import"><span aria-hidden="true">⬆</span> Εισαγωγή από Excel</a>
+        <a href="exports/export_clients_excel.php?<?= htmlspecialchars(http_build_query($_GET), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?>" class="client-transfer-btn client-transfer-excel" title="Λήψη λίστας πελατών σε Excel"><span aria-hidden="true">⬇</span> Εξαγωγή Excel</a>
+        <a href="exports/export_clients_pdf.php?<?= htmlspecialchars(http_build_query($_GET), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?>" class="client-transfer-btn client-transfer-pdf" title="Λήψη λίστας πελατών σε PDF"><span aria-hidden="true">⬇</span> Εξαγωγή PDF</a>
         </div>
         <a href="client_form.php" class="new-task-btn">+ Νέος Πελάτης</a>
     </div>
@@ -311,9 +317,9 @@ require 'includes/header.php';
 
             <select name="category">
                 <option value="">Κατηγορία</option>
-                <option value="Ιδιώτης"   <?= $category==='Ιδιώτης'   ? 'selected' : '' ?>>Ιδιώτης</option>
-                <option value="Επιχείρηση" <?= $category==='Επιχείρηση' ? 'selected' : '' ?>>Επιχείρηση</option>
-                <option value="Εταιρεία"   <?= $category==='Εταιρεία'   ? 'selected' : '' ?>>Εταιρεία</option>
+                <?php foreach (crm_client_categories() as $categoryOption): ?>
+                    <option value="<?= htmlspecialchars($categoryOption, ENT_QUOTES, 'UTF-8') ?>" <?= ($category) === $categoryOption ? 'selected' : '' ?>><?= htmlspecialchars($categoryOption, ENT_QUOTES, 'UTF-8') ?></option>
+                <?php endforeach; ?>
             </select>
 
             <select name="entity"><option value="">Τύπος πελάτη</option><option value="private" <?= $entity==='private' ? 'selected' : '' ?>>Ιδιώτης</option><option value="professional" <?= $entity==='professional' ? 'selected' : '' ?>>Επαγγελματίας</option></select>
@@ -368,7 +374,7 @@ require 'includes/header.php';
                     <td><?= htmlspecialchars((string)($c['phone'] ?? ''), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?></td>
                     <td><?= htmlspecialchars((string)($c['email'] ?? ''), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?></td>
                     <td><?= !empty($c['has_professional_profile']) ? (!empty($c['professional_is_active']) ? 'Ναι' : 'Όχι') : '—' ?></td>
-                    <td><?= htmlspecialchars((string)($c['professional_start_date'] ?? ''), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?></td><td><?= htmlspecialchars((string)($c['professional_end_date'] ?? ''), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?></td>
+                    <td><?= htmlspecialchars(greekDateFromDb($c['professional_start_date'] ?? ''), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?></td><td><?= htmlspecialchars(greekDateFromDb($c['professional_end_date'] ?? ''), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?></td>
                     <td><?= !empty($c['has_professional_profile']) ? (!empty($c['professional_has_payroll']) ? 'Ναι' : 'Όχι') : '—' ?></td>
                     <td><?= formatMoney($c['total_fees']) ?></td>
                     <td><?= formatMoney($c['total_collected']) ?></td>
@@ -421,8 +427,8 @@ require 'includes/header.php';
 
                 <?php if (!empty($c['has_professional_profile'])): ?>
                 <div class="mobile-card-row"><span class="mobile-card-label">Κατάσταση:</span><strong><?= !empty($c['professional_is_active']) ? 'Ενεργός' : 'Ανενεργός' ?></strong></div>
-                <div class="mobile-card-row"><span class="mobile-card-label">Έναρξη:</span><span><?= htmlspecialchars((string)($c['professional_start_date'] ?? ''), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?></span></div>
-                <div class="mobile-card-row"><span class="mobile-card-label">Διακοπή:</span><span><?= htmlspecialchars((string)($c['professional_end_date'] ?? ''), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?></span></div>
+                <div class="mobile-card-row"><span class="mobile-card-label">Έναρξη:</span><span><?= htmlspecialchars(greekDateFromDb($c['professional_start_date'] ?? ''), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?></span></div>
+                <div class="mobile-card-row"><span class="mobile-card-label">Διακοπή:</span><span><?= htmlspecialchars(greekDateFromDb($c['professional_end_date'] ?? ''), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?></span></div>
                 <div class="mobile-card-row"><span class="mobile-card-label">Μισθοδοσία:</span><span><?= !empty($c['professional_has_payroll']) ? 'Ναι' : 'Όχι' ?></span></div>
                 <?php endif; ?>
 

@@ -433,6 +433,71 @@ textarea {
 .catalog-reactivate { margin-top: 16px; padding-top: 16px; border-top: 1px solid #e1e8f2; }
 .catalog-editor input[type="checkbox"] { padding: 0; }
 
+.client-editor input:not([type="checkbox"]):not([type="hidden"]),
+.client-editor select {
+    box-sizing: border-box;
+    height: 48px;
+    min-height: 48px;
+}
+.client-editor .form-actions .btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    box-sizing: border-box;
+    min-height: 40px;
+}
+
+.client-professional-fields {
+    min-width: 0;
+    margin: 20px 0;
+    padding: 18px;
+    border: 1px solid #dbe2ea;
+    border-radius: 10px;
+}
+.client-professional-fields legend { padding: 0 8px; font-size: 16px; font-weight: 600; }
+.client-professional-fields .form-group { min-width: 0; }
+.client-professional-fields .client-checkbox {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-height: 44px;
+    margin: 0;
+    cursor: pointer;
+    padding: 10px 12px;
+    border: 1px solid #dbe2ea;
+    border-radius: 8px;
+    background: #f8fafc;
+}
+.client-professional-fields .client-checkbox:has(input:checked) { background: #edf7f0; border-color: #86bd96; }
+.client-professional-fields .client-checkbox:focus-within { outline: 2px solid #005fcc; outline-offset: 2px; }
+.client-professional-inputs,
+.client-professional-checkboxes {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 16px;
+}
+.client-professional-checkboxes { margin-top: 20px; }
+.client-professional-inputs { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+@media (max-width: 900px) {
+    .client-professional-inputs,
+    .client-professional-checkboxes { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 550px) {
+    .client-professional-inputs,
+    .client-professional-checkboxes { grid-template-columns: 1fr; }
+}
+.client-professional-fields .client-checkbox input[type="checkbox"] {
+    flex: 0 0 20px;
+    width: 20px !important;
+    min-width: 20px !important;
+    max-width: 20px;
+    height: 20px !important;
+    min-height: 20px;
+    margin: 0;
+    padding: 0;
+    accent-color: #167a3e;
+}
+
 .recurrence-card {
     border: 1px solid #dbe4f0;
     border-radius: 12px;

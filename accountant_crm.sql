@@ -55,7 +55,7 @@ CREATE TABLE IF NOT EXISTS `clients` (
   `id` int(11) NOT NULL AUTO_INCREMENT,
   `name` varchar(255) NOT NULL,
   `afm` varchar(20) DEFAULT NULL,
-  `category` enum('Ιδιώτης','Επιχείρηση','Λοιπά') DEFAULT 'Ιδιώτης',
+  `category` enum('Ιδιώτης','Ατομική Επιχείρηση','Εταιρεία') DEFAULT 'Ιδιώτης',
   `phone` varchar(50) DEFAULT NULL,
   `email` varchar(255) DEFAULT NULL,
   `has_professional_profile` tinyint(1) NOT NULL DEFAULT 0,

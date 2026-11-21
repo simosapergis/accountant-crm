@@ -1,5 +1,6 @@
 <?php
 require_once __DIR__ . '/includes/auth.php';
+require_once __DIR__ . '/includes/client_categories.php';
 $pageTitle = "Επαγγελματίας";
 require_once "includes/db.php";
 require_once "includes/functions.php";
@@ -13,7 +14,7 @@ $saveError = '';
 
 if ($id) {
     $stmt = $mysqli->prepare("SELECT c.id, c.name AS fullname, c.afm, c.category, c.phone, c.email,
-        c.professional_code AS code, c.professional_is_active AS is_active,
+        c.professional_is_active AS is_active,
         c.professional_start_date AS start_date, c.professional_end_date AS end_date,
         c.professional_has_vat AS has_vat, c.professional_vat_type AS vat_type,
         c.professional_has_payroll AS has_payroll
@@ -40,46 +41,46 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $id = filter_var($_POST['id'] ?? null, FILTER_VALIDATE_INT) ?: null;
     $fullname = trim((string)($_POST['fullname'] ?? ''));
     $afm = trim((string)($_POST['afm'] ?? ''));
-    $category = (string)($_POST['category'] ?? 'Επιχείρηση');
+    $category = is_string($_POST['category'] ?? null) ? trim($_POST['category']) : '';
     $phone = trim((string)($_POST['phone'] ?? ''));
     $email = trim((string)($_POST['email'] ?? ''));
-    $code = trim((string)($_POST['code'] ?? ''));
     $is_active = isset($_POST['is_active']) ? 1 : 0;
     $start_date = ($_POST['start_date'] ?? '') ?: null;
     $end_date = ($_POST['end_date'] ?? '') ?: null;
     $has_vat = isset($_POST['has_vat']) ? 1 : 0;
     $vat_type = (string)($_POST['vat_type'] ?? '');
     $has_payroll = isset($_POST['has_payroll']) ? 1 : 0;
-    $pro = compact('fullname', 'afm', 'category', 'phone', 'email', 'code', 'is_active', 'start_date', 'end_date', 'has_vat', 'vat_type', 'has_payroll');
+    $pro = compact('fullname', 'afm', 'category', 'phone', 'email', 'is_active', 'start_date', 'end_date', 'has_vat', 'vat_type', 'has_payroll');
 
-    if ($fullname === '' || $code === '' || !in_array($category, ['Ιδιώτης', 'Επιχείρηση', 'Λοιπά'], true)
+    if ($fullname === '' || !in_array($category, crm_client_categories(), true)
         || !in_array($vat_type, ['', 'Μηνιαίο', 'Τριμηνιαίο'], true)
         || ($email !== '' && !filter_var($email, FILTER_VALIDATE_EMAIL))) {
-        $saveError = 'Συμπληρώστε επωνυμία και κωδικό και ελέγξτε τα στοιχεία.';
+        $saveError = 'Συμπληρώστε επωνυμία και ελέγξτε τα στοιχεία.';
     } else {
+        $vat_type = $vat_type === '' ? null : $vat_type;
         try {
             if ($id) {
                 $stmt = $mysqli->prepare("UPDATE clients SET name=?, afm=?, category=?, phone=?, email=?,
-                    professional_code=?, professional_is_active=?, professional_start_date=?, professional_end_date=?,
+                    professional_is_active=?, professional_start_date=?, professional_end_date=?,
                     professional_has_vat=?, professional_vat_type=?, professional_has_payroll=?,
                     has_professional_profile=1 WHERE id=?");
-                $stmt->bind_param('ssssssissisii', $fullname, $afm, $category, $phone, $email,
-                    $code, $is_active, $start_date, $end_date, $has_vat, $vat_type, $has_payroll, $id);
+                $stmt->bind_param('sssssissisii', $fullname, $afm, $category, $phone, $email,
+                    $is_active, $start_date, $end_date, $has_vat, $vat_type, $has_payroll, $id);
             } else {
                 $stmt = $mysqli->prepare("INSERT INTO clients
-                    (name, afm, category, phone, email, has_professional_profile, professional_code,
+                    (name, afm, category, phone, email, has_professional_profile,
                      professional_is_active, professional_start_date, professional_end_date,
                      professional_has_vat, professional_vat_type, professional_has_payroll)
-                    VALUES (?,?,?,?,?,1,?,?,?,?,?,?,?)");
-                $stmt->bind_param('ssssssissisi', $fullname, $afm, $category, $phone, $email,
-                    $code, $is_active, $start_date, $end_date, $has_vat, $vat_type, $has_payroll);
+                    VALUES (?,?,?,?,?,1,?,?,?,?,?,?)");
+                $stmt->bind_param('sssssissisi', $fullname, $afm, $category, $phone, $email,
+                    $is_active, $start_date, $end_date, $has_vat, $vat_type, $has_payroll);
             }
             $stmt->execute();
             header('Location: active_professionals.php');
             exit;
         } catch (mysqli_sql_exception $exception) {
             error_log('Professional profile save failed: ' . $exception->getMessage());
-            $saveError = 'Η αποθήκευση απέτυχε. Ελέγξτε αν ο κωδικός υπάρχει ήδη.';
+            $saveError = 'Η αποθήκευση απέτυχε. Δοκιμάστε ξανά.';
         }
     }
 }
@@ -164,10 +165,6 @@ require "includes/header.php";
     <?php if ($pro): ?>
     <div class="summary-card">
 
-        <div class="summary-row">
-            <span class="summary-label">Κωδικός:</span>
-            <span><?= htmlspecialchars($pro["code"]) ?></span>
-        </div>
 
         <div class="summary-row">
             <span class="summary-label">Ονοματεπώνυμο:</span>
@@ -224,8 +221,8 @@ require "includes/header.php";
             <div class="form-row">
                 <label>Κατηγορία</label>
                 <select name="category">
-                    <?php foreach (['Ιδιώτης', 'Επιχείρηση', 'Λοιπά'] as $categoryOption): ?>
-                        <option value="<?= htmlspecialchars($categoryOption, ENT_QUOTES, 'UTF-8') ?>" <?= ($pro['category'] ?? 'Επιχείρηση') === $categoryOption ? 'selected' : '' ?>><?= htmlspecialchars($categoryOption, ENT_QUOTES, 'UTF-8') ?></option>
+                    <?php foreach (crm_client_categories() as $categoryOption): ?>
+                        <option value="<?= htmlspecialchars($categoryOption, ENT_QUOTES, 'UTF-8') ?>" <?= ($pro['category'] ?? 'Ατομική Επιχείρηση') === $categoryOption ? 'selected' : '' ?>><?= htmlspecialchars($categoryOption, ENT_QUOTES, 'UTF-8') ?></option>
                     <?php endforeach; ?>
                 </select>
             </div>
@@ -243,10 +240,6 @@ require "includes/header.php";
         </div>
 
         <h3>Στοιχεία επαγγελματία</h3>
-        <div class="form-row">
-            <label>Κωδικός</label>
-            <input type="text" name="code" value="<?= htmlspecialchars((string)($pro['code'] ?? ''), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?>" required>
-        </div>
 
         <div class="form-row-half">
 
@@ -299,7 +292,7 @@ require "includes/header.php";
 
         <button type="submit" class="save-btn">💾 Αποθήκευση</button>
 
-        <?php if ($pro): ?>
+        <?php if ($id): ?>
             <button type="submit" name="delete_professional" value="<?= (int)$pro['id'] ?>"
                     class="delete-btn" onclick="return confirm('Σίγουρα διαγραφή;')">🗑 Διαγραφή</button>
         <?php endif; ?>

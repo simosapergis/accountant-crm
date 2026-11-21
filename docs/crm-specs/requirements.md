@@ -106,3 +106,25 @@
 Δεν προστίθεται σύστημα εγγραφής χρηστών από το κοινό, αυτοματοποιημένο email password reset ή πολυμισθωτική αρχιτεκτονική.
 Δεν περιλαμβάνεται προγραμματισμένη ημερομηνία λήξης επαναλήψεων.
 Οι αμοιβές είναι τα ποσά που ήδη διαχειρίζεται το CRM, χωρίς νέο μηχανισμό ΦΠΑ ή αναλογικών χρεώσεων.
+
+## Client categories - approved 20 November 2026
+
+- **CLT-09:** The only selectable client categories are `Ιδιώτης`, `Ατομική Επιχείρηση` and `Εταιρεία`.
+- Existing `Επιχείρηση` values migrate to `Ατομική Επιχείρηση`; existing `Λοιπά` values migrate to `Ιδιώτης`, as explicitly approved by the user.
+- The same choices and server validation apply to client/professional forms, quick client creation, filters and imports.
+- Legacy Excel category labels and bookmarked category filters normalize to their approved replacements; unknown import categories reject the whole import.
+
+## Date display - approved 20 November 2026
+
+- **UI-DATE-01:** Complete dates displayed to users use `dd-mm-yyyy` across lists, cards, calendar/diary labels and report exports.
+- Month-only recurrence periods use `mm-yyyy`; no day is invented for a month-only field.
+- Database values, date input values, URL parameters and scheduler calculations retain their ISO formats.
+- Excel date cells retain numeric date values with the `dd-mm-yyyy` display format; imports continue to accept legacy slash dates and additionally accept hyphen dates.
+
+## Removal of client codes - approved 20 November 2026
+
+- **CLT-10:** No client/professional flow requires, displays, searches or exports a professional code.
+- The canonical client import has 11 columns starting with `Ονοματεπώνυμο`, followed by AFM, category, phone, email, active, start/end dates, VAT, VAT type and payroll.
+- Old 12-column and legacy 8-column files remain accepted; their code column is ignored even when blank or repeated.
+- Imports append independent records and do not introduce name/AFM-based merging or deduplication.
+- Historical database codes are retained without use; no destructive column removal is required.

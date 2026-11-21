@@ -1,5 +1,6 @@
 <?php
 require_once dirname(__DIR__) . '/includes/auth.php';
+require_once dirname(__DIR__) . '/includes/functions.php';
 require_once dirname(__DIR__) . '/includes/export_filters.php';
 require_once dirname(__DIR__) . '/includes/db.php';
 require_once dirname(__DIR__) . '/vendor/autoload.php'; // PhpSpreadsheet
@@ -24,8 +25,8 @@ $search = crm_export_string_filter('search');
 $conditions = [];
 $params = [];
 if ($search !== '') {
-    $conditions[] = '(c.name LIKE ? OR c.professional_code LIKE ? OR c.afm LIKE ? OR c.phone LIKE ? OR c.email LIKE ?)';
-    for ($i = 0; $i < 5; $i++) $params[] = '%' . $search . '%';
+    $conditions[] = '(c.name LIKE ? OR c.afm LIKE ? OR c.phone LIKE ? OR c.email LIKE ?)';
+    for ($i = 0; $i < 4; $i++) $params[] = '%' . $search . '%';
 }
 
 if ($activeOnly === "1") {
@@ -57,13 +58,13 @@ $where = $conditions ? ' WHERE ' . implode(' AND ', $conditions) : '';
    QUERY
 -------------------------------------------------------------- */
 $sql = "
-    SELECT c.id, c.professional_code AS code, c.name AS fullname, c.afm, c.category, c.phone, c.email,
+    SELECT c.id, c.name AS fullname, c.afm, c.category, c.phone, c.email,
            c.professional_is_active AS is_active, c.professional_start_date AS start_date,
            c.professional_end_date AS end_date, c.professional_has_vat AS has_vat,
            c.professional_vat_type AS vat_type, c.professional_has_payroll AS has_payroll
     FROM clients c
     $where
-    ORDER BY c.professional_code ASC
+    ORDER BY c.name ASC, c.id ASC
 ";
 $stmt = $mysqli->prepare($sql);
 $stmt->execute($params);
@@ -79,28 +80,18 @@ $sheet->setTitle("Ενεργοί Επαγγελματίες");
 /* -------------------------------------------------------------
    ΚΕΦΑΛΙΔΕΣ
 -------------------------------------------------------------- */
-$headers = [
-    "A1" => "Κωδικός",
-    "B1" => "Ονοματεπώνυμο",
-    "C1" => "ΑΦΜ",
-    "D1" => "Κατηγορία",
-    "E1" => "Τηλέφωνο",
-    "F1" => "Email",
-    "G1" => "Ενεργός",
-    "H1" => "Ημερομηνία Έναρξης",
-    "I1" => "Ημερομηνία Διακοπής",
-    "J1" => "ΦΠΑ",
-    "K1" => "Τύπος ΦΠΑ",
-    "L1" => "Μισθοδοσία"
-];
+$headers = array_combine(array_map(static fn($column) => $column . '1', range('A', 'K')), [
+    'Ονοματεπώνυμο', 'ΑΦΜ', 'Κατηγορία', 'Τηλέφωνο', 'Email', 'Ενεργός',
+    'Ημερομηνία Έναρξης', 'Ημερομηνία Διακοπής', 'ΦΠΑ', 'Τύπος ΦΠΑ', 'Μισθοδοσία',
+]);
 
 foreach ($headers as $cell => $title) {
     $sheet->setCellValue($cell, $title);
 }
 
 /* Στυλ κεφαλίδων */
-$sheet->getStyle("A1:L1")->getFont()->setBold(true);
-$sheet->getStyle("A1:L1")->getFill()
+$sheet->getStyle("A1:K1")->getFont()->setBold(true);
+$sheet->getStyle("A1:K1")->getFill()
     ->setFillType(\PhpOffice\PhpSpreadsheet\Style\Fill::FILL_SOLID)
     ->getStartColor()->setARGB('FFE2E3E5');
 
@@ -111,17 +102,19 @@ $rowNum = 2;
 
 while ($row = $result->fetch_assoc()) {
 
-    $sheet->setCellValueExplicit("A$rowNum", (string)($row['code'] ?? ''), DataType::TYPE_STRING);
-    $sheet->setCellValueExplicit("B$rowNum", (string)$row['fullname'], DataType::TYPE_STRING);
-    foreach (['C' => 'afm', 'D' => 'category', 'E' => 'phone', 'F' => 'email'] as $col => $field) {
-        $sheet->setCellValueExplicit($col . $rowNum, (string)($row[$field] ?? ''), DataType::TYPE_STRING);
+    foreach (['A' => 'fullname', 'B' => 'afm', 'C' => 'category', 'D' => 'phone', 'E' => 'email'] as $column => $field) {
+        $sheet->setCellValueExplicit($column . $rowNum, (string)($row[$field] ?? ''), DataType::TYPE_STRING);
     }
-    $sheet->setCellValue("G$rowNum", $row['is_active'] ? "ΝΑΙ" : "ΟΧΙ");
-    $sheet->setCellValueExplicit("H$rowNum", (string)($row['start_date'] ?? ''), DataType::TYPE_STRING);
-    $sheet->setCellValueExplicit("I$rowNum", (string)($row['end_date'] ?? ''), DataType::TYPE_STRING);
-    $sheet->setCellValue("J$rowNum", $row['has_vat'] ? "ΝΑΙ" : "ΟΧΙ");
-    $sheet->setCellValueExplicit("K$rowNum", (string)($row['vat_type'] ?? ''), DataType::TYPE_STRING);
-    $sheet->setCellValue("L$rowNum", $row['has_payroll'] ? "ΝΑΙ" : "ΟΧΙ");
+    $sheet->setCellValue("F$rowNum", $row['is_active'] ? 'ΝΑΙ' : 'ΟΧΙ');
+    foreach (['G' => 'start_date', 'H' => 'end_date'] as $column => $field) {
+        if (greekDateFromDb($row[$field] ?? '') !== '') {
+            $sheet->setCellValue($column . $rowNum, \PhpOffice\PhpSpreadsheet\Shared\Date::PHPToExcel(new DateTimeImmutable($row[$field])));
+            $sheet->getStyle($column . $rowNum)->getNumberFormat()->setFormatCode('dd-mm-yyyy');
+        }
+    }
+    $sheet->setCellValue("I$rowNum", $row['has_vat'] ? 'ΝΑΙ' : 'ΟΧΙ');
+    $sheet->setCellValueExplicit("J$rowNum", (string)($row['vat_type'] ?? ''), DataType::TYPE_STRING);
+    $sheet->setCellValue("K$rowNum", $row['has_payroll'] ? 'ΝΑΙ' : 'ΟΧΙ');
 
     $rowNum++;
 }
@@ -129,7 +122,7 @@ while ($row = $result->fetch_assoc()) {
 /* -------------------------------------------------------------
    AUTO SIZE ΣΤΙΣ ΣΤΗΛΕΣ
 -------------------------------------------------------------- */
-foreach (range('A','L') as $col) {
+foreach (range('A','K') as $col) {
     $sheet->getColumnDimension($col)->setAutoSize(true);
 }
 

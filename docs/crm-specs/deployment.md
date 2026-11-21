@@ -1,5 +1,27 @@
 # ElMiCo CRM - Δοκιμαστική εγκατάσταση στο Otenet/Plesk
 
+## Release package - 22 November 2026
+
+The original worktree ZIP is superseded by `releases/2026-11-22/accountant-crm-20261122-295c8fa-permissions-fix.zip`.
+Its SHA-256 is `f5f86b97424ae82ea35a1cb5e7b43ece8378b5d3b3d431ded2575edc6696b6a1`.
+The original Python ZIP writer assigned 0600 file modes; the corrected archive explicitly uses regular files 0644 and directories 0755.
+All 68 file contents are identical to the original manifest, and an actual unzip verified the resulting filesystem modes.
+If an existing extraction has unreadable files, check destination permissions and ownership in Plesk; extracting over existing files may preserve their old modes.
+Keep the external private config owner-only and retain all internal-path HTTP protections.
+Public checks after the reported production deployment returned 403 for `/crm`, `/crm/`, `/crm/index.php`, `/crm/login.php` and the stylesheet, while the main site returned 200.
+The responses were the hosting's static error page; production logs are required to confirm the exact server denial reason.
+See `FIX-403-GR.txt` for the corrective steps; no additional database migration is introduced by this package correction.
+
+Prepared `releases/2026-11-22/accountant-crm-20261122-295c8fa-worktree.zip` from the current working tree, including uncommitted application changes and the three new category helper/migration files.
+Unlike `git archive HEAD`, this snapshot contains the import memory correction and the current client/category/date changes.
+Base commit: `295c8fa47146da88086c4ddcad6d63a984ce9b33`, branch `unify_customers`.
+Archive SHA-256: `ab36756088d32ed72a2f2f79996ac0cb201aef1f9083a3b62d70b8da35861092`.
+The archive contains 68 application/license files directly at its root, with no vendor, private config, customer spreadsheets, SQL dump, tests or local data.
+The release-specific Greek instructions are in `releases/2026-11-22/DEPLOYMENT-GR.txt`, alongside the per-file manifest, release metadata and archive checksum.
+Preserve the existing private config and vendor directory, install locked production dependencies when needed, and execute only `bin/migrate.php` via the established PHP 8.3/private-config CLI or Plesk task.
+Do not import the initial SQL dump into an existing database.
+No production deployment was performed; the package does not establish a new G01/W09 or hosting restore sign-off.
+
 Το παρόν είναι runbook για περιορισμένη δοκιμαστική εγκατάσταση στο υπάρχον hosting. Δεν αποτελεί επιβεβαίωση ότι η εγκατάσταση ή η παραγωγική έγκριση έχουν ολοκληρωθεί.
 
 Η εγκατάσταση γίνεται στο ίδιο domain με το static site, στη διεύθυνση `https://elmico.gr/crm/`. Δεν χρησιμοποιείται subdomain και δεν εγκαθίσταται Docker στο Otenet/Plesk. Η PHP και η MariaDB του hosting εκτελούν την εφαρμογή.
@@ -393,3 +415,22 @@ curl -sS -o /dev/null -w '%{http_code}\n' https://elmico.gr/crm/create_user.php
 Οι αριθμητικές ρυθμίσεις, αν οριστούν, πρέπει να είναι θετικοί ακέραιοι. Η προέλευση υπολογίζεται από `REMOTE_ADDR`· forwarded headers δεν θεωρούνται έμπιστα χωρίς τεκμηριωμένη proxy λίστα. Security events και counters βρίσκονται στη MariaDB και χρησιμοποιούν HMAC identifiers, όχι plaintext username/IP.
 
 Σε rollback κράτησε τους additive security tables και έλεγξε συμβατότητα πριν από αλλαγή κώδικα. Μην επαναφέρεις παλιό dump πάνω σε νεότερες εγγραφές.
+
+## Client category upgrade - 20 November 2026
+
+After deploying the updated application files, run `bin/migrate.php` with the same confirmed PHP 8.3/private config and pre-prod CRM database.
+The runner applies `20261120_001_client_categories` followed by `20261120_002_client_category_capitalization`.
+Existing `Επιχείρηση` becomes `Ατομική Επιχείρηση` and existing `Λοιπά` becomes `Ιδιώτης`, as approved by the user.
+The final enum accepts only `Ιδιώτης`, `Ατομική Επιχείρηση`, and `Εταιρεία`.
+Keep access and scheduled writes paused during the upgrade and take a matching files/database backup first.
+Do not import the initial schema dump into an existing database.
+Previously applied migrations retain their checksums; the capitalization correction has its own migration.
+There is no lossless automatic rollback of the category mapping, so use the matching pre-upgrade database backup when rollback is required.
+The previous deployment ZIP does not contain this category update.
+
+## Code-free import update
+
+Deploy the complete application files together: the 11-column import and shared category/date helpers are part of the same source update.
+No additional schema migration is required to omit client codes because `professional_code` already allows NULL.
+Earlier deployment ZIPs do not contain this import change.
+The category migrations documented above still apply if that upgrade has not been deployed.

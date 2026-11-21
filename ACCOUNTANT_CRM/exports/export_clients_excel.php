@@ -1,5 +1,6 @@
 <?php
 require_once dirname(__DIR__) . '/includes/auth.php';
+require_once dirname(__DIR__) . '/includes/client_categories.php';
 require_once dirname(__DIR__) . '/includes/export_filters.php';
 require_once dirname(__DIR__) . '/includes/db.php';
 require_once dirname(__DIR__) . '/includes/functions.php';
@@ -12,6 +13,7 @@ use PhpOffice\PhpSpreadsheet\Cell\DataType;
 
 $search   = crm_export_string_filter('search');
 $category = crm_export_string_filter('category');
+$category = crm_client_category_normalize($category);
 $balance  = crm_export_string_filter('balance');
 $sort     = crm_export_string_filter('sort');
 $entity = crm_export_string_filter('entity');
@@ -24,9 +26,9 @@ $conditions = [];
 $params = [];
 
 if ($search !== '') {
-    $conditions[] = '(c.name LIKE ? OR c.professional_code LIKE ? OR c.afm LIKE ? OR c.phone LIKE ? OR c.email LIKE ?)';
+    $conditions[] = '(c.name LIKE ? OR c.afm LIKE ? OR c.phone LIKE ? OR c.email LIKE ?)';
     $pattern = '%' . $search . '%';
-    for ($i = 0; $i < 5; $i++) $params[] = $pattern;
+    for ($i = 0; $i < 4; $i++) $params[] = $pattern;
 }
 if ($category !== '') {
     $conditions[] = 'c.category = ?';
@@ -90,10 +92,18 @@ while ($c = $res->fetch_assoc()) {
         if ($index <= 8) $sheet->setCellValueExplicit($column . $rowNumber, (string)$value, DataType::TYPE_STRING);
         else $sheet->setCellValue($column . $rowNumber, $value);
     }
+    foreach (['G' => 'professional_start_date', 'H' => 'professional_end_date'] as $column => $field) {
+        if (greekDateFromDb($c[$field] ?? '') !== '') {
+            $sheet->setCellValue($column . $rowNumber, \PhpOffice\PhpSpreadsheet\Shared\Date::PHPToExcel(new DateTimeImmutable($c[$field])));
+        }
+    }
     $rowNumber++;
 }
 $lastRow = max(1, $rowNumber - 1);
-$sheet->getStyle("J2:L$lastRow")->getNumberFormat()->setFormatCode('#,##0.00');
+if ($lastRow >= 2) {
+    $sheet->getStyle("J2:L$lastRow")->getNumberFormat()->setFormatCode('#,##0.00');
+    $sheet->getStyle("G2:H$lastRow")->getNumberFormat()->setFormatCode('dd-mm-yyyy');
+}
 foreach (range('A', 'L') as $column) $sheet->getColumnDimension($column)->setAutoSize(true);
 $sheet->setAutoFilter("A1:L$lastRow");
 $sheet->freezePane('A2');

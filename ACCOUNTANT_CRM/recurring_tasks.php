@@ -35,7 +35,7 @@ require __DIR__ . '/includes/header.php';
                 <h3 class="recurring-mobile-title"><?= htmlspecialchars((string)$rule['title'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?></h3>
                 <dl class="recurring-mobile-details">
                     <div><dt>Ημέρα</dt><dd><?= (int)$rule['day_of_month'] ?> του μήνα</dd></div>
-                    <div><dt>Έναρξη</dt><dd><?= htmlspecialchars(substr((string)$rule['start_month'], 0, 7), ENT_QUOTES, 'UTF-8') ?></dd></div>
+                    <div><dt>Έναρξη</dt><dd><?= htmlspecialchars(substr(greekDateFromDb($rule['start_month']), 3), ENT_QUOTES, 'UTF-8') ?></dd></div>
                     <div><dt>Αμοιβή</dt><dd><?= formatMoney($rule['fee']) ?></dd></div>
                     <div><dt>Εργασίες</dt><dd><?= (int)$rule['occurrence_count'] ?></dd></div>
                 </dl>
@@ -52,7 +52,7 @@ require __DIR__ . '/includes/header.php';
                 <td><?= htmlspecialchars((string)$rule['client_name'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?></td>
                 <td><?= htmlspecialchars((string)$rule['title'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?></td>
                 <td><?= (int)$rule['day_of_month'] ?></td>
-                <td><?= htmlspecialchars(substr((string)$rule['start_month'], 0, 7), ENT_QUOTES, 'UTF-8') ?></td>
+                <td><?= htmlspecialchars(substr(greekDateFromDb($rule['start_month']), 3), ENT_QUOTES, 'UTF-8') ?></td>
                 <td><?= formatMoney($rule['fee']) ?></td>
                 <td><?= $rule['state'] === 'active' ? 'Ενεργός' : 'Σταματημένη' ?></td>
                 <td><?= (int)$rule['occurrence_count'] ?></td>

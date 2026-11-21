@@ -71,7 +71,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 throw new InvalidArgumentException('Ελέγξτε την ημέρα (1-31) και την αμοιβή.');
             }
             $effectiveMonth = crm_recurrence_update_rule($mysqli, $ruleId, (int)($_POST['row_version'] ?? 0), $day, crm_money_decimal($feeCents), $today);
-            $notice = 'Οι αλλαγές ισχύουν από ' . substr($effectiveMonth, 0, 7) . ' (' . crm_recurrence_due_date($effectiveMonth, $day) . ').';
+            $notice = 'Οι αλλαγές ισχύουν από ' . substr(greekDateFromDb($effectiveMonth), 3) . ' (' . greekDateFromDb(crm_recurrence_due_date($effectiveMonth, $day)) . ').';
         } elseif (isset($_POST['stop_rule']) && $ruleId !== null && $rule !== null) {
             crm_recurrence_stop_rule($mysqli, $ruleId, (int)($_POST['row_version'] ?? 0), $today);
             header('Location: recurring_tasks.php');
@@ -139,7 +139,7 @@ require __DIR__ . '/includes/header.php';
         </form></section>
     <?php elseif ($rule !== null && $rule['state'] === 'active'): ?>
         <section class="recurrence-card recurrence-editor">
-        <header class="recurrence-rule-header"><div><h3><?= htmlspecialchars((string)$rule['title'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?></h3><p>Ενεργή μηνιαία επανάληψη</p></div><span class="recurrence-badge">Έναρξη <?= htmlspecialchars(substr((string)$rule['start_month'], 0, 7), ENT_QUOTES, 'UTF-8') ?></span></header>
+        <header class="recurrence-rule-header"><div><h3><?= htmlspecialchars((string)$rule['title'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?></h3><p>Ενεργή μηνιαία επανάληψη</p></div><span class="recurrence-badge">Έναρξη <?= htmlspecialchars(substr(greekDateFromDb($rule['start_month']), 3), ENT_QUOTES, 'UTF-8') ?></span></header>
         <form method="post" class="recurrence-form">
             <?= csrf_field() ?><input type="hidden" name="id" value="<?= (int)$rule['id'] ?>"><input type="hidden" name="row_version" value="<?= (int)$rule['row_version'] ?>">
             <div class="recurrence-fields recurrence-fields-active"><div class="form-group"><label for="day-of-month">Ημέρα μήνα</label><input id="day-of-month" type="number" name="day_of_month" min="1" max="31" required value="<?= (int)$rule['day_of_month'] ?>"><small>Σε μικρότερο μήνα, χρησιμοποιείται η τελευταία ημέρα.</small></div><div class="form-group"><label for="recurring-fee">Επαναλαμβανόμενη αμοιβή (€)</label><input id="recurring-fee" type="text" name="fee" required value="<?= htmlspecialchars(crm_money_input_value((string)$rule['fee']), ENT_QUOTES, 'UTF-8') ?>"></div></div>

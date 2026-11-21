@@ -3,6 +3,7 @@ require_once dirname(__DIR__) . '/includes/auth.php';
 require_once dirname(__DIR__) . '/includes/export_filters.php';
 require_once dirname(__DIR__) . '/includes/db.php';
 require_once dirname(__DIR__) . '/includes/pdf.php';
+require_once dirname(__DIR__) . '/includes/functions.php';
 
 
 
@@ -21,8 +22,8 @@ $search = crm_export_string_filter('search');
 $conditions = [];
 $params = [];
 if ($search !== '') {
-    $conditions[] = '(c.name LIKE ? OR c.professional_code LIKE ? OR c.afm LIKE ? OR c.phone LIKE ? OR c.email LIKE ?)';
-    for ($i = 0; $i < 5; $i++) $params[] = '%' . $search . '%';
+    $conditions[] = '(c.name LIKE ? OR c.afm LIKE ? OR c.phone LIKE ? OR c.email LIKE ?)';
+    for ($i = 0; $i < 4; $i++) $params[] = '%' . $search . '%';
 }
 
 if ($activeOnly === "1") {
@@ -54,13 +55,13 @@ $where = $conditions ? ' WHERE ' . implode(' AND ', $conditions) : '';
 // QUERY
 // -------------------------------------------------------------
 $sql = "
-    SELECT c.id, c.professional_code AS code, c.name AS fullname, c.afm, c.category, c.phone, c.email,
+    SELECT c.id, c.name AS fullname, c.afm, c.category, c.phone, c.email,
            c.professional_is_active AS is_active, c.professional_start_date AS start_date,
            c.professional_end_date AS end_date, c.professional_has_vat AS has_vat,
            c.professional_vat_type AS vat_type, c.professional_has_payroll AS has_payroll
     FROM clients c
     $where
-    ORDER BY c.professional_code ASC
+    ORDER BY c.name ASC, c.id ASC
 ";
 $stmt = $mysqli->prepare($sql);
 $stmt->execute($params);
@@ -77,7 +78,7 @@ $html = '
 <style>
     body {
         font-family: DejaVu Sans, sans-serif;
-        font-size: 11px;
+        font-size: 9px;
         color: #111;
     }
     h2 {
@@ -93,9 +94,9 @@ $html = '
         background: #e2e3e5;
         padding: 8px;
         border: 1px solid #999;
-        font-size: 12px;
+        font-size: 9px;
     }
-    td:first-child { white-space: nowrap; }
+    td:nth-child(7), td:nth-child(8) { white-space: nowrap; }
     td {
         padding: 6px;
         border: 1px solid #ccc;
@@ -109,7 +110,6 @@ $html = '
 <table>
 <thead>
 <tr>
-    <th>Κωδ.</th>
     <th>Επωνυμία / Ονοματεπώνυμο</th>
     <th>ΑΦΜ</th>
     <th>Κατηγορία</th>
@@ -131,19 +131,17 @@ $html = '
 // -------------------------------------------------------------
 while ($row = $res->fetch_assoc()) {
 
-    $code = htmlspecialchars((string)($row['code'] ?? ''), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
     $fullname = htmlspecialchars((string)$row['fullname'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
     $afm = htmlspecialchars((string)($row['afm'] ?? ''), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
     $category = htmlspecialchars((string)($row['category'] ?? ''), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
     $phone = htmlspecialchars((string)($row['phone'] ?? ''), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
     $email = htmlspecialchars((string)($row['email'] ?? ''), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
-    $startDate = htmlspecialchars((string)($row['start_date'] ?? ''), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
-    $endDate = htmlspecialchars((string)($row['end_date'] ?? ''), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+    $startDate = htmlspecialchars(greekDateFromDb($row['start_date'] ?? ''), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+    $endDate = htmlspecialchars(greekDateFromDb($row['end_date'] ?? ''), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
     $vatTypeOutput = htmlspecialchars((string)($row['vat_type'] ?? ''), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
 
     $html .= "
     <tr>
-        <td>{$code}</td>
         <td>{$fullname}</td>
         <td>{$afm}</td>
         <td>{$category}</td>
@@ -167,7 +165,7 @@ $html .= "</tbody></table></body></html>";
 $dompdf = crm_pdf_renderer();
 
 $dompdf->loadHtml($html, "UTF-8");
-$dompdf->setPaper("A4", "portrait");
+$dompdf->setPaper("A4", "landscape");
 $dompdf->render();
 
 $dompdf->stream("Ενεργοί_Επαγγελματίες.pdf", [

@@ -276,3 +276,29 @@ Dependencies, CLI, logs και backups τοποθετούνται έξω από 
 Το path του cookie περιορίζει την αποστολή του, αλλά το `/crm/` παραμένει στην ίδια browser origin με το δημόσιο site.
 Επομένως δεν προστίθενται μη ελεγμένα scripts στο static site που θα μπορούσαν να επηρεάσουν την ίδια origin.
 Αυτό τεκμηριώνει την επιλεγμένη αρχιτεκτονική ίδιου domain και δεν μετατρέπει το subdomain σε προϋπόθεση της παρούσας έκδοσης.
+
+## Client category upgrade - CLT-09
+
+Migration `20261120_001_client_categories` temporarily expands the category enum, applies the approved label mappings, then restricts it to the three new values.
+It leaves IDs, links and other fields unchanged, supports reruns, and rejects unexpected non-null category values before altering data.
+Previously applied migrations retain their checksums.
+Shared category helpers own the choices, strict form validation and legacy normalization for import/filter compatibility.
+Rollback requires a matching pre-upgrade database backup because the old `Λοιπά`/`Ιδιώτης` distinction cannot be reconstructed after conversion.
+
+## Date rendering
+
+`greekDateFromDb` is the shared strict date-only presentation formatter and returns an empty value for missing or invalid dates.
+Use it at display boundaries rather than changing database/query or native date-control values.
+Native date-control presentation depends on the browser locale; their value remains `YYYY-MM-DD`.
+Full-date calendar labels use the same ordering and hyphens; recurrence month labels use `mm-yyyy`.
+Client/professional XLSX reports use numeric Excel dates with explicit formats, while PDF dates remain unbroken on one line.
+
+## Code-free client import
+
+The importer reads headers from A1:L1 and iterates only the columns belonging to the detected 8-, 11- or 12-column layout.
+Empty styled cells and unused column dimensions must not expand the imported data into a full-sheet array.
+Entirely empty rows are skipped, while partially filled rows remain subject to required-name validation and atomic batch rejection.
+
+Import detects the supported header layout, maps columns by their expected header names, and validates the complete batch before inserting it in one transaction.
+New inserts omit nullable `professional_code`; updates do not modify it.
+Historical migrations and existing code values are retained for rollback; all current user flows use `clients.id`.

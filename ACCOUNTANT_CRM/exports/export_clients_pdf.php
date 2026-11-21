@@ -1,5 +1,6 @@
 <?php
 require_once dirname(__DIR__) . '/includes/auth.php';
+require_once dirname(__DIR__) . '/includes/client_categories.php';
 require_once dirname(__DIR__) . '/includes/export_filters.php';
 require_once dirname(__DIR__) . '/includes/db.php';
 require_once dirname(__DIR__) . '/includes/functions.php';
@@ -7,6 +8,7 @@ require_once dirname(__DIR__) . '/includes/functions.php';
 
 $search = crm_export_string_filter('search');
 $category = crm_export_string_filter('category');
+$category = crm_client_category_normalize($category);
 $balanceFilter = crm_export_string_filter('balance');
 $entity = crm_export_string_filter('entity');
 $isActive = crm_export_string_filter('is_active');
@@ -18,9 +20,9 @@ $conditions = [];
 $params = [];
 
 if ($search !== '') {
-    $conditions[] = '(c.name LIKE ? OR c.professional_code LIKE ? OR c.afm LIKE ? OR c.phone LIKE ? OR c.email LIKE ?)';
+    $conditions[] = '(c.name LIKE ? OR c.afm LIKE ? OR c.phone LIKE ? OR c.email LIKE ?)';
     $pattern = '%' . $search . '%';
-    for ($i = 0; $i < 5; $i++) $params[] = $pattern;
+    for ($i = 0; $i < 4; $i++) $params[] = $pattern;
 }
 
 if ($category !== '') {
@@ -68,6 +70,7 @@ ob_start();
         table { width:100%; border-collapse: collapse; margin-top: 12px; }
         th, td { border:1px solid #000; padding:4px 6px; }
         th { background:#f0f0f0; }
+        td:nth-child(7), td:nth-child(8) { white-space: nowrap; }
         .note { margin-top: 15px; font-size: 11px; color:#555; }
     </style>
 </head>
@@ -107,7 +110,7 @@ ob_start();
             <td><?= htmlspecialchars((string)($c['phone'] ?? ''), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?></td>
             <td><?= htmlspecialchars((string)($c['email'] ?? ''), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?></td>
             <td><?= !empty($c['has_professional_profile']) ? (!empty($c['professional_is_active']) ? 'Ναι' : 'Όχι') : '' ?></td>
-            <td><?= htmlspecialchars((string)($c['professional_start_date'] ?? ''), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?></td><td><?= htmlspecialchars((string)($c['professional_end_date'] ?? ''), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?></td>
+            <td><?= htmlspecialchars(greekDateFromDb($c['professional_start_date'] ?? ''), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?></td><td><?= htmlspecialchars(greekDateFromDb($c['professional_end_date'] ?? ''), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?></td>
             <td><?= !empty($c['has_professional_profile']) ? (!empty($c['professional_has_payroll']) ? 'Ναι' : 'Όχι') : '' ?></td>
             <td><?= formatMoney($c['total_fees']) ?></td>
             <td><?= formatMoney($c['total_collected']) ?></td>

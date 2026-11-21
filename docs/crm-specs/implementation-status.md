@@ -1,5 +1,103 @@
 # ElMiCo CRM - Κατάσταση υλοποίησης
 
+### Production 403 diagnosis and archive permission correction - 22 November 2026
+
+Read-only public HTTP requests confirmed the reported 403 at `/crm`, `/crm/`, `/crm/index.php`, `/crm/login.php` and `/crm/assets/style.css`, while the main site returned 200.
+The response body was the hosting's static 403 error document, not the CRM's normal login redirect or configuration failure message.
+Inspected the supplied ZIP and found all file entries had 0600 permissions because Python `writestr()` defaults were used without explicit Unix metadata.
+Prepared the replacement `accountant-crm-20261122-295c8fa-permissions-fix.zip` with 68 regular files at 0644 and 7 explicit directories at 0755.
+Verified ZIP integrity, Unix type/mode bits, all 68 original content hashes, and actual extracted filesystem modes using `unzip` into `/tmp/crm-release-permissions-20261122-check`.
+Replacement SHA-256: `f5f86b97424ae82ea35a1cb5e7b43ece8378b5d3b3d431ded2575edc6696b6a1`.
+Added `FIX-403-GR.txt` and updated the release instructions to point to the corrected package.
+No application source, dependencies or schema changed, so the source-level tests were not repeated.
+No production permissions, files, configuration or database were modified by the agent.
+The archive permissions are a confirmed packaging defect, but server logs and ownership checks are still needed to establish the exact production 403 cause and confirm recovery.
+Next: apply readable application permissions in Plesk or deploy the corrected ZIP, verify login/CSS, and inspect the matching server error entry if 403 persists.
+
+### Production deployment package preparation - 22 November 2026
+
+Prepared `releases/2026-11-22/accountant-crm-20261122-295c8fa-worktree.zip` from the actual application working tree on `unify_customers`, based on `295c8fa47146da88086c4ddcad6d63a984ce9b33`.
+Preserved all existing changes and included the three new production category files; the cancelled client-partner change remains unimplemented.
+The ZIP has 68 files at application-root level and excludes vendor, private configuration, customer workbooks, SQL dumps, tests and local fixtures.
+`python3 /tmp/build-crm-release-20261122.py` linted all 63 packaged PHP files, tested ZIP integrity, and verified each archived byte stream against its source SHA-256.
+Archive SHA-256 is `ab36756088d32ed72a2f2f79996ac0cb201aef1f9083a3b62d70b8da35861092`.
+Delivered `DEPLOYMENT-GR.txt`, `FILES-SHA256.json`, `RELEASE-METADATA.json` and the archive checksum beside the ZIP.
+`composer validate --no-check-publish --working-dir=ACCOUNTANT_CRM` passed with the pre-existing missing-license metadata recommendation.
+`composer check-platform-reqs --no-dev --working-dir=ACCOUNTANT_CRM` passed locally.
+`sh /tmp/crm-release-20261122-verify.sh` verified the dedicated MariaDB target, reran migrations with an up-to-date result, and passed **17 tests / 142 assertions** filtered to `ClientImportWithoutCodeTest|ClientCategoryMigrationTest|ClientCategoriesTest|GreekDateDisplayTest`.
+The HTTP test server retained `memory_limit=128M`; no test used production data or a production connection.
+The full suite and hosting restore were not rerun; the previously reported obsolete W02 fixtures remain unresolved, so no overall production readiness claim is made.
+The runbook includes backup/write-pause, preserving vendor/private config, safe Plesk CLI migration steps, optional scheduler dry-run, verification and rollback considerations.
+No production files, database, backups or schedules were changed.
+Next: the user can perform the documented deployment and verify the hosting-specific checks before restoring normal use.
+
+### CLT-10 / AT-69 import memory regression - 21 November 2026
+
+Starting HEAD was `295c8fa` on the existing `unify_customers` branch, with unrelated uncommitted client/category/date changes preserved.
+Reproduced the reported fatal error through authenticated HTTP upload under `/crm/` using PHP 8.3.36 with `memory_limit=128M` and 184 fictional clients.
+The fixture retains unused column dimensions through XFD, matching the Numbers export structure; expanding the complete worksheet with `toArray()` exhausted 134217728 bytes at `Worksheet.php:3441`.
+Before the fix, `sh /tmp/crm-import-test-20261120/test-import-memory.sh --filter 'testWideFormattedWorkbookImports184ClientsWithoutExpandingEmptyColumns|testBlankFormattedTrailingRowsAreIgnored'` failed both regressions: the wide upload returned the exact memory fatal and formatted empty rows returned HTTP 400.
+The importer now excludes empty styled cells when reading, reads headers only from A1:L1, and iterates rows only within the detected 8-, 11- or 12-column layout.
+Completely empty rows are skipped; partially filled rows without a name still reject the batch before any insert.
+The memory limit, vendor files and database schema were not changed.
+The dedicated non-root MariaDB target `localhost / crm_test_import_20261120` was verified with `tests/bin/assert-test-db.php` before each test command; fixtures were fictional and test-owned imported clients were removed by teardown.
+GREEN: `sh /tmp/crm-import-test-20261120/test-import-memory.sh` passed **8 tests / 78 assertions**, covering 184-row HTTP import, formatted empty rows, all three layouts, date/field persistence, atomic invalid-header/missing-name rejection, renamed CSV and corrupt archives.
+`php -l ACCOUNTANT_CRM/imports/import_active_professionals.php` and `php -l tests/integration/ClientImportWithoutCodeTest.php` passed.
+`git -c core.whitespace=cr-at-eol diff --check` passed; the default whitespace check flags the pre-existing CRLF line endings.
+An additional focused run of four older `W02CsrfTest` import checks stopped in fixture setup because it still references the removed `active_professionals` table.
+Those four legacy checks are not reported as passing; their fixture migration and a full-suite run remain outstanding, outside this focused memory correction.
+No browser layout changes were made or visually reviewed, and no production deployment was performed.
+Next: retry the user's complete workbook in the local environment and migrate the obsolete W02 test fixtures separately.
+
+
+### CLT-10 code-free client import - 20 November 2026
+
+Reproduced the supplied 11-column file rejecting column A because the importer required a code.
+The canonical import now accepts 11 columns without a code; legacy 12-/8-column code headers remain recognized but their values are ignored.
+Imports omit `professional_code`, validate the complete batch, and preserve transaction rollback without inventing name/AFM matching.
+Removed professional-code form inputs, code-based searches and code columns in legacy professional PDF/XLSX reports.
+Client/professional form updates leave existing historical codes untouched and inserts omit the nullable column.
+A browser save check additionally exposed the old professional form trying to store an empty VAT enum; it now stores NULL and its failed-create view does not render a delete action without an ID.
+The actual two-client no-code XLSX imported successfully into the isolated local app.
+`sh /tmp/accountant-crm-w09-20261119/run.sh tests/vendor/bin/phpunit -c tests/phpunit.xml tests/integration/ClientImportWithoutCodeTest.php`: RED 5 tests / 37 assertions / 3 failures, then GREEN 5 tests / 45 assertions.
+The HTTP tests cover all imported fields, leading-zero AFM, date conversion, ignored blank/repeated old codes and batch rejection on malformed headers or missing names.
+Browser checks verified both forms save without codes and the 11-column professional Excel/PDF downloads omit the code.
+Only explicitly fictional browser fixtures were added locally; integration tests clean their own prefixes.
+PHP syntax and whitespace checks pass; no full suite was run.
+No database migration is needed and no hosting changes or new ZIP were made for this update.
+
+
+### UI-DATE-01 date display - 20 November 2026
+
+Changed the shared display helper to `dd-mm-yyyy`, strict valid-date handling, client table/cards and client/professional PDF/XLSX date outputs.
+Updated calendar week/day labels, recurrence month badges and effective-date notice; shared helper consumers also update Tasks, Partner Tasks, Partner Analysis, MyDiary and task/partner exports.
+XLSX dates are numeric with an explicit display format; imports accept hyphen day-first dates while preserving existing slash/ISO/numeric Excel formats.
+Native date controls and all database/filter/calculation values retain ISO representations.
+Reproduced the client table showing `2020-01-10` through an authenticated browser before the change.
+`tests/vendor/bin/phpunit -c tests/phpunit.xml tests/unit/GreekDateDisplayTest.php`: RED before implementation, then PASS 4 tests / 24 assertions.
+`node /tmp/crm-date-check.cjs`: PASS for authenticated client table/card dates, ISO date input value preservation, calendar/day and MyDiary labels, and four report downloads.
+PhpSpreadsheet inspection verified numeric date cell types, `dd-mm-yyyy` format and `10-01-2020` display in both XLSX reports.
+PDF text extraction and first-page rendering verified both reports show unbroken dates and fit their landscape pages.
+All modified PHP files pass `php -l`; whitespace checks pass.
+No full regression suite or legacy import browser roundtrip was run for this display change; the import syntax extension was reviewed and linted.
+No database migration is required for date presentation, and no pre-prod changes or new ZIP were produced in this task.
+
+
+### CLT-09: client categories - 20 November 2026
+
+The user approved exactly `Ιδιώτης`, `Ατομική Επιχείρηση` and `Εταιρεία`.
+Legacy `Επιχείρηση` maps to `Ατομική Επιχείρηση` and `Λοιπά` maps to `Ιδιώτης`.
+Added shared choices/validation and legacy import/filter normalization across client/professional forms, quick creation, home/list filters and client exports.
+Added migrations `20261120_001_client_categories` and `20261120_002_client_category_capitalization`; the second preserves the checksum of the first migration already applied locally before the spelling correction.
+Both applied only to verified local `crm_test_w09_20261119` on the test-owned MariaDB server.
+`tests/vendor/bin/phpunit -c tests/phpunit.xml tests/unit/ClientCategoriesTest.php`: PASS, 3 tests / 20 assertions, after observed RED before helper creation.
+`sh /tmp/accountant-crm-w09-20261119/run.sh tests/vendor/bin/phpunit -c tests/phpunit.xml tests/integration/ClientCategoryMigrationTest.php`: PASS, 2 tests / 20 assertions, using connection-owned temporary tables.
+Browser checks passed for the exact choices on five pages, company creation with a professional profile and no code, and legacy/current business category filters returning the same 10 migrated demo records.
+The browser creation left one clearly identified fictional company in the local database.
+PHP syntax and whitespace checks pass.
+AT-65/66 have focused helper, database and browser coverage; invalid form POST behavior and full legacy/new XLSX import atomic rejection/export roundtrips for AT-67 have not been exercised for this update.
+Pre-prod has not been accessed or migrated, and earlier deployment ZIPs do not contain these changes.
+
 ### CLT-05..08: ενιαία οθόνη πελατών - 20 Νοεμβρίου 2026
 
 Καταγράφηκε η εγκεκριμένη συμπεριφορά CLT-05..08 / AT-63..64: οι ιδιώτες και οι επαγγελματίες διαχειρίζονται από την ενότητα Πελάτες, με κοινή εγγραφή, φίλτρα, imports και exports. Προστέθηκαν στη λίστα πελατών οι μετρητές ιδιωτών, επαγγελματιών, ενεργών και ανενεργών επαγγελματιών, τα επαγγελματικά φίλτρα και τα επαγγελματικά πεδία στην προβολή. Η κύρια φόρμα πελάτη αποθηκεύει τώρα και τα δύο σύνολα πεδίων. Τα Excel/PDF exports πελατών περιλαμβάνουν τα επαγγελματικά πεδία και τα ίδια φίλτρα. Το import επαγγελματιών είναι προσβάσιμο από τη λίστα πελατών, ενώ η παλιά λίστα επαγγελματιών ανακατευθύνει με συμβατό φίλτρο.

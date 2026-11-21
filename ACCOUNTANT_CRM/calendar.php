@@ -353,8 +353,8 @@ require "includes/header.php";
                 <h2><?= $monthsGreek[$month] . ' ' . $year ?></h2>
             <?php elseif ($view === 'week'): ?>
                 <?php
-                    $weekStartLabel = date("d/m/Y", $weekDays[0]['ts']);
-                    $weekEndLabel   = date("d/m/Y", $weekDays[6]['ts']);
+                    $weekStartLabel = date("d-m-Y", $weekDays[0]['ts']);
+                    $weekEndLabel   = date("d-m-Y", $weekDays[6]['ts']);
                 ?>
                 <h2>Εβδομάδα: <?= $weekStartLabel ?> - <?= $weekEndLabel ?></h2>
             <?php else: // day ?>
@@ -362,7 +362,7 @@ require "includes/header.php";
                     $tsDay  = mktime(0,0,0,$month,$day,$year);
                     $dowDay = (int)date("N",$tsDay);
                 ?>
-                <h2><?= $daysGreekFull[$dowDay] . ' ' . sprintf("%02d/%02d/%04d",$day,$month,$year) ?></h2>
+                <h2><?= $daysGreekFull[$dowDay] . ' ' . sprintf("%02d-%02d-%04d",$day,$month,$year) ?></h2>
             <?php endif; ?>
         </div>
 
@@ -453,7 +453,7 @@ require "includes/header.php";
             ?>
                 <div class="calendar-cell">
                     <div class="calendar-day-number">
-                        <?= $daysGreekShort[$dow-1] . ' ' . sprintf("%02d/%02d",$dD,$dM) ?>
+                        <?= $daysGreekShort[$dow-1] . ' ' . sprintf("%02d-%02d-%04d",$dD,$dM,$dY) ?>
                     </div>
 
                     <?php if (!empty($tasksByDay[$key])): ?>

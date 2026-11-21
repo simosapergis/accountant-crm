@@ -1,5 +1,6 @@
 <?php
 require_once dirname(__DIR__) . '/includes/auth.php';
+require_once dirname(__DIR__) . '/includes/client_categories.php';
 require_once dirname(__DIR__) . '/includes/db.php';
 require_once dirname(__DIR__) . '/vendor/autoload.php'; // PhpSpreadsheet
 
@@ -42,8 +43,8 @@ function convertDateExcelToDb($value)
     }
 
     // Αν είναι DD/MM/YYYY
-    if (preg_match('/^\d{2}\/\d{2}\/\d{4}$/', $value)) {
-        [$d, $m, $y] = explode("/", $value);
+    if (preg_match('/^\d{2}([\/-])\d{2}\1\d{4}$/', $value)) {
+        [$d, $m, $y] = preg_split('/[\/-]/', $value);
         return "$y-$m-$d";
     }
 
@@ -86,9 +87,12 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
                     http_response_code(400);
                     $errors[] = 'Το αρχείο πρέπει να είναι έγκυρο Excel XLSX.';
                 } else {
-                    $spreadsheet = IOFactory::load($file);
+                    $reader = IOFactory::createReader('Xlsx');
+                    $reader->setReadEmptyCells(false);
+                    $spreadsheet = $reader->load($file);
                     $sheet = $spreadsheet->getActiveSheet();
-                    $rows = $sheet->toArray(null, true, true, true);
+                    // Numbers can retain column dimensions through XFD; never expand the whole sheet.
+                    $headerRow = $sheet->rangeToArray('A1:L1', null, true, true, true)[1];
 
                     $legacyHeaders = [
                         'A' => 'Κωδικός',
@@ -114,46 +118,60 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
                         'K' => 'Τύπος ΦΠΑ',
                         'L' => 'Μισθοδοσία',
                     ];
-                    $legacyLayout = trim((string)($rows[1]['C'] ?? '')) === 'Ενεργός';
-                    $requiredHeaders = $legacyLayout ? $legacyHeaders : $unifiedHeaders;
+                    $clientHeaders = array_combine(range('A', 'K'), [
+                        'Ονοματεπώνυμο', 'ΑΦΜ', 'Κατηγορία', 'Τηλέφωνο', 'Email', 'Ενεργός',
+                        'Ημερομηνία Έναρξης', 'Ημερομηνία Διακοπής', 'ΦΠΑ', 'Τύπος ΦΠΑ', 'Μισθοδοσία',
+                    ]);
+                    $legacyLayout = trim((string)($headerRow['C'] ?? '')) === 'Ενεργός';
+                    $withoutCode = trim((string)($headerRow['A'] ?? '')) === 'Ονοματεπώνυμο';
+                    $requiredHeaders = $withoutCode ? $clientHeaders : ($legacyLayout ? $legacyHeaders : $unifiedHeaders);
+                    $columns = array_flip($requiredHeaders);
 
                     foreach ($requiredHeaders as $col => $title) {
-                        if (trim((string)($rows[1][$col] ?? '')) !== $title) {
+                        if (trim((string)($headerRow[$col] ?? '')) !== $title) {
                             $errors[] = "Η στήλη $col πρέπει να είναι: $title";
                         }
                     }
 
                     $pendingRows = [];
-                    if (empty($errors)) {
-                        for ($i = 2; $i <= count($rows); $i++) {
-                            $code = trim((string)($rows[$i]['A'] ?? ''));
-                            $fullname = trim((string)($rows[$i]['B'] ?? ''));
-                            if ($code === '' || $fullname === '') {
+                    $lastRow = max(array_map(
+                        static fn (string $column): int => $sheet->getHighestDataRow($column),
+                        array_keys($requiredHeaders)
+                    ));
+                    $lastColumn = array_key_last($requiredHeaders);
+                    if (empty($errors) && $lastRow >= 2) {
+                        foreach ($sheet->rangeToArrayYieldRows(
+                            "A2:{$lastColumn}{$lastRow}", null, true, true, true
+                        ) as $i => $cells) {
+                            if (!array_filter($cells, static fn ($cell): bool => trim((string)$cell) !== '')) {
+                                continue;
+                            }
+                            $value = static function (string $header) use ($cells, $columns): string {
+                                return isset($columns[$header]) ? trim((string)($cells[$columns[$header]] ?? '')) : '';
+                            };
+                            $fullname = $value('Ονοματεπώνυμο');
+                            if ($fullname === '') {
                                 $errors[] = "Γραμμή $i: λείπει υποχρεωτικό πεδίο.";
                                 continue;
                             }
 
-                            $check = $mysqli->prepare('SELECT id FROM clients WHERE professional_code = ?');
-                            $check->bind_param('s', $code);
-                            $check->execute();
-                            if ($check->get_result()->num_rows > 0) {
-                                $errors[] = "Γραμμή $i: ο κωδικός '$code' υπάρχει ήδη.";
+                            $category = crm_client_category_normalize($value('Κατηγορία') ?: 'Ατομική Επιχείρηση');
+                            if (!crm_client_category_is_valid($category)) {
+                                $errors[] = "Γραμμή $i: μη έγκυρη κατηγορία πελάτη.";
                                 continue;
                             }
-
                             $pendingRows[] = [
-                                'code' => $code,
                                 'fullname' => $fullname,
-                                'afm' => $legacyLayout ? '' : trim((string)($rows[$i]['C'] ?? '')),
-                                'category' => $legacyLayout ? 'Επιχείρηση' : (trim((string)($rows[$i]['D'] ?? '')) ?: 'Επιχείρηση'),
-                                'phone' => $legacyLayout ? '' : trim((string)($rows[$i]['E'] ?? '')),
-                                'email' => $legacyLayout ? '' : trim((string)($rows[$i]['F'] ?? '')),
-                                'is_active' => strtoupper(trim((string)($rows[$i][$legacyLayout ? 'C' : 'G'] ?? ''))) === 'ΝΑΙ' ? 1 : 0,
-                                'start_date' => convertDateExcelToDb(trim((string)($rows[$i][$legacyLayout ? 'D' : 'H'] ?? ''))),
-                                'end_date' => convertDateExcelToDb(trim((string)($rows[$i][$legacyLayout ? 'E' : 'I'] ?? ''))),
-                                'has_vat' => strtoupper(trim((string)($rows[$i][$legacyLayout ? 'F' : 'J'] ?? ''))) === 'ΝΑΙ' ? 1 : 0,
-                                'vat_type' => trim((string)($rows[$i][$legacyLayout ? 'G' : 'K'] ?? '')) ?: null,
-                                'has_payroll' => strtoupper(trim((string)($rows[$i][$legacyLayout ? 'H' : 'L'] ?? ''))) === 'ΝΑΙ' ? 1 : 0,
+                                'afm' => $value('ΑΦΜ'),
+                                'category' => $category,
+                                'phone' => $value('Τηλέφωνο'),
+                                'email' => $value('Email'),
+                                'is_active' => $value('Ενεργός') === 'ΝΑΙ' ? 1 : 0,
+                                'start_date' => convertDateExcelToDb($value('Ημερομηνία Έναρξης')),
+                                'end_date' => convertDateExcelToDb($value('Ημερομηνία Διακοπής')),
+                                'has_vat' => $value('ΦΠΑ') === 'ΝΑΙ' ? 1 : 0,
+                                'vat_type' => $value('Τύπος ΦΠΑ') ?: null,
+                                'has_payroll' => $value('Μισθοδοσία') === 'ΝΑΙ' ? 1 : 0,
                             ];
                         }
                     }
@@ -163,16 +181,16 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
                         try {
                             $stmt = $mysqli->prepare(
                                 'INSERT INTO clients ' .
-                                '(name, afm, category, phone, email, has_professional_profile, professional_code, ' .
+                                '(name, afm, category, phone, email, has_professional_profile, ' .
                                 'professional_is_active, professional_start_date, professional_end_date, ' .
                                 'professional_has_vat, professional_vat_type, professional_has_payroll) ' .
-                                'VALUES (?,?,?,?,?,1,?,?,?,?,?,?,?)'
+                                'VALUES (?,?,?,?,?,1,?,?,?,?,?,?)'
                             );
                             foreach ($pendingRows as $row) {
                                 $stmt->bind_param(
-                                    'ssssssissisi',
+                                    'sssssissisi',
                                     $row['fullname'], $row['afm'], $row['category'], $row['phone'], $row['email'],
-                                    $row['code'], $row['is_active'], $row['start_date'], $row['end_date'],
+                                    $row['is_active'], $row['start_date'], $row['end_date'],
                                     $row['has_vat'], $row['vat_type'], $row['has_payroll']
                                 );
                                 $stmt->execute();
@@ -213,7 +231,7 @@ require dirname(__DIR__) . '/includes/header.php';
 <div class="page-container">
 
     <h2>Εισαγωγή Επαγγελματιών και Πελατών</h2>
-    <p>Το νέο αρχείο Excel περιλαμβάνει τα στοιχεία πελάτη και επαγγελματία. Υποστηρίζεται επίσης η παλιά διάταξη 8 στηλών.</p>
+    <p>Το αρχείο Excel περιλαμβάνει 11 στήλες, από Ονοματεπώνυμο έως Μισθοδοσία, χωρίς Κωδικό. Υποστηρίζονται επίσης τα παλιά αρχεία 12 και 8 στηλών· ο Κωδικός τους αγνοείται. Η εισαγωγή προσθέτει νέες εγγραφές.</p>
 
     <?php if ($message): ?>
         <div class="card card-green" style="margin-bottom:15px;">
