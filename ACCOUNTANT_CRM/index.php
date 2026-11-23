@@ -1,6 +1,7 @@
 <?php
 require_once __DIR__ . '/includes/auth.php';
 require_once __DIR__ . '/includes/client_categories.php';
+require_once __DIR__ . '/includes/client_partner.php';
 $pageTitle = 'Αρχική';
 require_once 'includes/db.php';
 require_once 'includes/functions.php';
@@ -136,7 +137,7 @@ require 'includes/header.php';
 =========================================================== -->
 <h3 style="margin-top:35px;">Φίλτρα Πελατών</h3>
 
-<form method="get" id="clientFilters">
+<form method="get" action="clients.php" id="clientFilters">
 <div class="filters-container">
     <div class="filters-row">
 
@@ -149,6 +150,14 @@ require 'includes/header.php';
                 <?php endforeach; ?>
             </select>
 
+
+        <select name="partner_id">
+            <option value="">Συνεργάτης</option>
+            <option value="none">Χωρίς συνεργάτη</option>
+            <?php foreach (crm_client_partner_options($mysqli) as $partnerId => $partnerName): ?>
+                <option value="<?= (int)$partnerId ?>"><?= htmlspecialchars($partnerName, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?></option>
+            <?php endforeach; ?>
+        </select>
 
         <select name="is_active">
             <option value="">Κατάσταση πελάτη</option>

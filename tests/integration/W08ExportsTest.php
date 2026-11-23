@@ -82,8 +82,9 @@ final class W08ExportsTest extends TestCase
     public function testTaskPrintRespectsCustomDateFilterAndHandlesUnassignedPartner(): void
     {
         [, $body] = $this->request('/exports/export_tasks_pdf.php?' . http_build_query(['client' => $this->clientId, 'date_range_type' => 'custom', 'date_from' => '2026-01-01', 'date_to' => '2026-01-31']), $this->cookie);
-        self::assertStringContainsString($this->prefix . ' Παλιά εργασία', $body);
-        self::assertStringNotContainsString($this->prefix . ' Νέα εργασία', $body);
+        $text = $this->pdfText($body);
+        self::assertStringContainsString($this->prefix . ' Παλιά εργασία', $text);
+        self::assertStringNotContainsString($this->prefix . ' Νέα εργασία', $text);
         self::assertStringNotContainsString('Deprecated:', strip_tags($body));
     }
 

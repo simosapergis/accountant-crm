@@ -3,85 +3,95 @@ require_once dirname(__DIR__) . '/includes/auth.php';
 require_once dirname(__DIR__) . '/includes/export_filters.php';
 require_once dirname(__DIR__) . '/includes/db.php';
 require_once dirname(__DIR__) . '/includes/functions.php';
+require_once dirname(__DIR__) . '/vendor/autoload.php';
 
+use PhpOffice\PhpSpreadsheet\Cell\DataType;
+use PhpOffice\PhpSpreadsheet\Shared\Date;
+use PhpOffice\PhpSpreadsheet\Spreadsheet;
+use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
 
-$partner_id = crm_export_optional_id('partner_id');
-$where = $partner_id !== null ? ' WHERE t.partner_id = ? ' : '';
+$partnerId = crm_export_optional_id('partner_id');
+$partnerName = 'Όλοι οι συνεργάτες';
+$where = '';
 
-// Λήψη στοιχείων συνεργάτη
-$partner_name = "Όλοι οι συνεργάτες";
-if ($partner_id) {
-    $partnerStmt = $mysqli->prepare('SELECT fullname FROM partners WHERE id = ?');
-    $partnerStmt->execute([$partner_id]);
-    $p = $partnerStmt->get_result()->fetch_assoc();
-    if ($p) $partner_name = $p['fullname'];
+if ($partnerId !== null) {
+    $where = ' WHERE t.partner_id = ? ';
+    $partnerStatement = $mysqli->prepare('SELECT fullname FROM partners WHERE id = ?');
+    $partnerStatement->execute([$partnerId]);
+    $partner = $partnerStatement->get_result()->fetch_assoc();
+    if ($partner) {
+        $partnerName = $partner['fullname'];
+    }
 }
 
-// Λήψη εργασιών συνεργάτη
-$sql = "
-    SELECT t.*, c.name AS client_name
-    FROM tasks t
-    JOIN clients c ON c.id = t.client_id
-    $where
-    ORDER BY t.task_date DESC
-";
+$statement = $mysqli->prepare(
+    'SELECT t.task_date, t.title, c.name AS client_name, t.status, t.fee, t.collected, ' .
+    't.payment_method_label, (t.fee - t.collected) AS balance ' .
+    'FROM tasks t JOIN clients c ON c.id = t.client_id ' . $where .
+    'ORDER BY t.task_date DESC'
+);
+$statement->execute($partnerId !== null ? [$partnerId] : []);
+$tasks = $statement->get_result();
 
-$stmt = $mysqli->prepare($sql);
-$stmt->execute($partner_id !== null ? [$partner_id] : []);
-$res = $stmt->get_result();
+$spreadsheet = new Spreadsheet();
+$sheet = $spreadsheet->getActiveSheet();
+$sheet->setTitle('Ανάλυση Συνεργάτη');
+$sheet->mergeCells('A1:H1');
+$sheet->setCellValue('A1', 'Ανάλυση Συνεργάτη: ' . $partnerName);
+$sheet->getStyle('A1')->getFont()->setBold(true);
+$sheet->fromArray(
+    ['Ημερομηνία', 'Τίτλος', 'Πελάτης', 'Κατάσταση', 'Αμοιβή', 'Είσπραξη', 'Μέσο είσπραξης', 'Υπόλοιπο'],
+    null,
+    'A2'
+);
+$sheet->getStyle('A2:H2')->getFont()->setBold(true);
 
-header("Content-Type: application/vnd.ms-excel; charset=UTF-8");
-header("Content-Disposition: attachment; filename=analysis_partners.xls");
-echo "\xEF\xBB\xBF"; // UTF-8 BOM για ελληνικά
+$totalFee = 0.0;
+$totalCollected = 0.0;
+$rowNumber = 3;
 
-// Πίνακας Excel
-echo "<table border='1'>
-        <tr style='background:#d0d0d0; font-weight:bold;'>
-            <td colspan='8'>Ανάλυση Συνεργάτη: " . crm_excel_html_text($partner_name) . "</td>
-        </tr>
-        <tr>
-            <th>Ημερομηνία</th>
-            <th>Τίτλος</th>
-            <th>Πελάτης</th>
-            <th>Κατάσταση</th>
-            <th>Αμοιβή</th>
-            <th>Είσπραξη</th>
-            <th>Μέσο είσπραξης</th>
-            <th>Υπόλοιπο</th>
-        </tr>
-";
+while ($task = $tasks->fetch_assoc()) {
+    $sheet->setCellValue('A' . $rowNumber, Date::PHPToExcel(new DateTimeImmutable($task['task_date'])));
+    $sheet->getStyle('A' . $rowNumber)->getNumberFormat()->setFormatCode('dd-mm-yyyy');
 
-$total_fee = 0;
-$total_collected = 0;
+    foreach ([
+        'B' => 'title',
+        'C' => 'client_name',
+        'D' => 'status',
+        'G' => 'payment_method_label',
+    ] as $column => $field) {
+        $sheet->setCellValueExplicit($column . $rowNumber, (string)($task[$field] ?? ''), DataType::TYPE_STRING);
+    }
 
-while ($row = $res->fetch_assoc()) {
+    $fee = (float)$task['fee'];
+    $collected = (float)$task['collected'];
+    $balance = $fee - $collected;
+    $sheet->setCellValue('E' . $rowNumber, $fee);
+    $sheet->setCellValue('F' . $rowNumber, $collected);
+    $sheet->setCellValue('H' . $rowNumber, $balance);
 
-    $balance = $row['fee'] - $row['collected'];
-    $total_fee += $row['fee'];
-    $total_collected += $row['collected'];
-
-    echo "<tr>
-            <td>".greekDateFromDb($row['task_date'])."</td>
-            <td>".crm_excel_html_text($row['title'])."</td>
-            <td>".crm_excel_html_text($row['client_name'])."</td>
-            <td>".crm_excel_html_text($row['status'])."</td>
-            <td>".number_format($row['fee'],2,',','.')."</td>
-            <td>".number_format($row['collected'],2,',','.')."</td>
-            <td>".crm_excel_html_text((string)($row['payment_method_label'] ?? ''))."</td>
-            <td>".number_format($balance,2,',','.')."</td>
-          </tr>";
+    $totalFee += $fee;
+    $totalCollected += $collected;
+    $rowNumber++;
 }
 
-$final_balance = $total_fee - $total_collected;
+$sheet->mergeCells('A' . $rowNumber . ':D' . $rowNumber);
+$sheet->setCellValue('A' . $rowNumber, 'Σύνολα');
+$sheet->setCellValue('E' . $rowNumber, $totalFee);
+$sheet->setCellValue('F' . $rowNumber, $totalCollected);
+$sheet->setCellValue('H' . $rowNumber, $totalFee - $totalCollected);
+$sheet->getStyle('A' . $rowNumber . ':H' . $rowNumber)->getFont()->setBold(true);
+$sheet->getStyle('E3:F' . $rowNumber)->getNumberFormat()->setFormatCode('#,##0.00');
+$sheet->getStyle('H3:H' . $rowNumber)->getNumberFormat()->setFormatCode('#,##0.00');
 
-echo "
-<tr style='font-weight:bold; background:#f0f0f0;'>
-    <td colspan='4'>Σύνολα</td>
-    <td>".number_format($total_fee,2,',','.')."</td>
-    <td>".number_format($total_collected,2,',','.')."</td>
-    <td></td>
-    <td>".number_format($final_balance,2,',','.')."</td>
-</tr>
-</table>";
-?>
+foreach (range('A', 'H') as $column) {
+    $sheet->getColumnDimension($column)->setAutoSize(true);
+}
+$sheet->freezePane('A3');
+$sheet->setAutoFilter('A2:H' . max(2, $rowNumber - 1));
 
+header('Content-Type: application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+header('Content-Disposition: attachment; filename="analysis_partners_' . date('Ymd_His') . '.xlsx"');
+header('Cache-Control: max-age=0');
+(new Xlsx($spreadsheet))->save('php://output');
+exit;

@@ -3,16 +3,20 @@ require_once dirname(__DIR__) . '/includes/auth.php';
 require_once dirname(__DIR__) . '/includes/export_filters.php';
 require_once dirname(__DIR__) . '/includes/db.php';
 require_once dirname(__DIR__) . '/includes/functions.php';
+require_once dirname(__DIR__) . '/vendor/autoload.php';
 
+use PhpOffice\PhpSpreadsheet\Cell\DataType;
+use PhpOffice\PhpSpreadsheet\Shared\Date;
+use PhpOffice\PhpSpreadsheet\Spreadsheet;
+use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
 
-$search     = crm_export_string_filter('search');
-$status     = crm_export_string_filter('status');
-$client_id  = crm_export_optional_id('client');
-$partner_id = crm_export_optional_id('partner');
-
-$date_range_type = crm_export_string_filter('date_range_type');
-$date_from       = crm_export_string_filter('date_from');
-$date_to         = crm_export_string_filter('date_to');
+$search = crm_export_string_filter('search');
+$status = crm_export_string_filter('status');
+$clientId = crm_export_optional_id('client');
+$partnerId = crm_export_optional_id('partner');
+$dateRangeType = crm_export_string_filter('date_range_type');
+$dateFrom = crm_export_string_filter('date_from');
+$dateTo = crm_export_string_filter('date_to');
 
 $conditions = [];
 $params = [];
@@ -25,75 +29,100 @@ if ($status !== '') {
     $conditions[] = 't.status = ?';
     $params[] = $status;
 }
-if ($client_id !== null) {
+if ($clientId !== null) {
     $conditions[] = 't.client_id = ?';
-    $params[] = $client_id;
+    $params[] = $clientId;
 }
-if ($partner_id !== null) {
+if ($partnerId !== null) {
     $conditions[] = 't.partner_id = ?';
-    $params[] = $partner_id;
+    $params[] = $partnerId;
 }
 
-// Ημερομηνίες
-if ($date_range_type == "today") {
+if ($dateRangeType === 'today') {
     $conditions[] = 't.task_date = CURDATE()';
-} elseif ($date_range_type == "this_week") {
+} elseif ($dateRangeType === 'this_week') {
     $conditions[] = 'YEARWEEK(t.task_date, 1) = YEARWEEK(CURDATE(), 1)';
-} elseif ($date_range_type == "this_month") {
+} elseif ($dateRangeType === 'this_month') {
     $conditions[] = 'MONTH(t.task_date)=MONTH(CURDATE()) AND YEAR(t.task_date)=YEAR(CURDATE())';
-} elseif ($date_range_type == "prev_month") {
+} elseif ($dateRangeType === 'prev_month') {
     $conditions[] = 'MONTH(t.task_date)=MONTH(CURDATE() - INTERVAL 1 MONTH) AND YEAR(t.task_date)=YEAR(CURDATE() - INTERVAL 1 MONTH)';
-} elseif ($date_range_type == "custom" && $date_from && $date_to) {
+} elseif ($dateRangeType === 'custom' && $dateFrom !== '' && $dateTo !== '') {
     $conditions[] = 't.task_date BETWEEN ? AND ?';
-    $params[] = $date_from;
-    $params[] = $date_to;
+    $params[] = $dateFrom;
+    $params[] = $dateTo;
 }
-$where = $conditions ? ' WHERE ' . implode(' AND ', $conditions) : '';
 
-$sql = "
-    SELECT t.*,
-           c.name AS client_name,
-           p.fullname AS partner_name
+$where = $conditions ? ' WHERE ' . implode(' AND ', $conditions) : '';
+$sql = '
+    SELECT t.task_date, t.title, c.name AS client_name, p.fullname AS partner_name,
+           t.status, t.fee, t.collected, t.payment_method_label,
+           (t.fee - t.collected) AS balance
     FROM tasks t
     JOIN clients c ON c.id = t.client_id
     LEFT JOIN partners p ON p.id = t.partner_id
-    $where
+    ' . $where . '
     ORDER BY t.task_date DESC, t.id DESC
-";
+';
 
-$stmt = $mysqli->prepare($sql);
-$stmt->execute($params);
-$res = $stmt->get_result();
+$statement = $mysqli->prepare($sql);
+$statement->execute($params);
+$tasks = $statement->get_result();
 
-header("Content-Type: application/vnd.ms-excel; charset=utf-8");
-header("Content-Disposition: attachment; filename=tasks_" . date('Ymd_His') . ".xls");
-echo "<meta charset='UTF-8'>";
+$spreadsheet = new Spreadsheet();
+$sheet = $spreadsheet->getActiveSheet();
+$sheet->setTitle('Εργασίες');
+$sheet->fromArray(
+    ['Ημερομηνία', 'Τίτλος', 'Πελάτης', 'Συνεργάτης', 'Κατάσταση', 'Αμοιβή', 'Είσπραξη', 'Μέσο είσπραξης', 'Υπόλοιπο'],
+    null,
+    'A1'
+);
+$sheet->getStyle('A1:I1')->getFont()->setBold(true);
 
-echo "<table border='1'>";
-echo "<tr>
-        <th>Ημ/νία</th>
-        <th>Τίτλος</th>
-        <th>Πελάτης</th>
-        <th>Συνεργάτης</th>
-        <th>Κατάσταση</th>
-        <th>Αμοιβή</th>
-        <th>Είσπραξη</th>
-        <th>Μέσο είσπραξης</th>
-        <th>Υπόλοιπο</th>
-      </tr>";
+$totalFee = 0.0;
+$totalCollected = 0.0;
+$rowNumber = 2;
 
-while ($row = $res->fetch_assoc()) {
-    $balance = $row['fee'] - $row['collected'];
-    echo "<tr>";
-    echo "<td>" . greekDateFromDb($row['task_date']) . "</td>";
-    echo "<td>" . crm_excel_html_text($row['title']) . "</td>";
-    echo "<td>" . crm_excel_html_text($row['client_name']) . "</td>";
-    echo "<td>" . crm_excel_html_text($row['partner_name']) . "</td>";
-    echo "<td>" . crm_excel_html_text($row['status']) . "</td>";
-    echo "<td>" . number_format($row['fee'],2,',','.') . "</td>";
-    echo "<td>" . number_format($row['collected'],2,',','.') . "</td>";
-    echo "<td>" . crm_excel_html_text((string)($row['payment_method_label'] ?? '')) . "</td>";
-    echo "<td>" . number_format($balance,2,',','.') . "</td>";
-    echo "</tr>";
+while ($task = $tasks->fetch_assoc()) {
+    $sheet->setCellValue('A' . $rowNumber, Date::PHPToExcel(new DateTimeImmutable($task['task_date'])));
+    $sheet->getStyle('A' . $rowNumber)->getNumberFormat()->setFormatCode('dd-mm-yyyy');
+
+    foreach ([
+        'B' => 'title',
+        'C' => 'client_name',
+        'D' => 'partner_name',
+        'E' => 'status',
+        'H' => 'payment_method_label',
+    ] as $column => $field) {
+        $sheet->setCellValueExplicit($column . $rowNumber, (string)($task[$field] ?? ''), DataType::TYPE_STRING);
+    }
+
+    $fee = (float)$task['fee'];
+    $collected = (float)$task['collected'];
+    $sheet->setCellValue('F' . $rowNumber, $fee);
+    $sheet->setCellValue('G' . $rowNumber, $collected);
+    $sheet->setCellValue('I' . $rowNumber, $fee - $collected);
+    $totalFee += $fee;
+    $totalCollected += $collected;
+    $rowNumber++;
 }
-echo "</table>";
+
+$sheet->mergeCells('A' . $rowNumber . ':E' . $rowNumber);
+$sheet->setCellValue('A' . $rowNumber, 'Σύνολα');
+$sheet->setCellValue('F' . $rowNumber, $totalFee);
+$sheet->setCellValue('G' . $rowNumber, $totalCollected);
+$sheet->setCellValue('I' . $rowNumber, $totalFee - $totalCollected);
+$sheet->getStyle('A' . $rowNumber . ':I' . $rowNumber)->getFont()->setBold(true);
+$sheet->getStyle('F2:G' . $rowNumber)->getNumberFormat()->setFormatCode('#,##0.00');
+$sheet->getStyle('I2:I' . $rowNumber)->getNumberFormat()->setFormatCode('#,##0.00');
+
+foreach (range('A', 'I') as $column) {
+    $sheet->getColumnDimension($column)->setAutoSize(true);
+}
+$sheet->freezePane('A2');
+$sheet->setAutoFilter('A1:I' . max(1, $rowNumber - 1));
+
+header('Content-Type: application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+header('Content-Disposition: attachment; filename="tasks_' . date('Ymd_His') . '.xlsx"');
+header('Cache-Control: max-age=0');
+(new Xlsx($spreadsheet))->save('php://output');
+exit;

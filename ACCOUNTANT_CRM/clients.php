@@ -1,6 +1,7 @@
 <?php
 require_once __DIR__ . '/includes/auth.php';
 require_once __DIR__ . '/includes/client_categories.php';
+require_once __DIR__ . '/includes/client_partner.php';
 $pageTitle = 'Πελάτες';
 require_once 'includes/db.php';
 require_once 'includes/functions.php';
@@ -28,6 +29,9 @@ $payroll = is_string($payrollInput) ? $payrollInput : '';
 
 $clientCounts = $mysqli->query('SELECT COALESCE(SUM(has_professional_profile=0),0) AS private_count, COALESCE(SUM(has_professional_profile=1),0) AS professional_count, COALESCE(SUM(has_professional_profile=1 AND professional_is_active=1),0) AS active_count, COALESCE(SUM(has_professional_profile=1 AND professional_is_active=0),0) AS inactive_count FROM clients')->fetch_assoc();
 
+$partnerInput = $_GET['partner_id'] ?? '';
+$partnerId = is_string($partnerInput) && ctype_digit($partnerInput) ? (int)$partnerInput : 0;
+
 $conditions = [];
 $params = [];
 
@@ -37,6 +41,12 @@ if ($search !== '') {
     for ($i = 0; $i < 4; $i++) $params[] = $searchPattern;
 }
 
+if ($partnerId > 0) {
+    $conditions[] = 'c.partner_id = ?';
+    $params[] = $partnerId;
+} elseif ($partnerInput === 'none') {
+    $conditions[] = 'c.partner_id IS NULL';
+}
 if ($category !== '') {
     $conditions[] = 'c.category = ?';
     $params[] = $category;
@@ -59,6 +69,7 @@ if ($payroll === 'yes' || $payroll === 'no') { $conditions[] = 'c.professional_h
 $where = $conditions ? ' WHERE ' . implode(' AND ', $conditions) : '';
 $sql = "
     SELECT c.*,
+           (SELECT fullname FROM partners WHERE id = c.partner_id) AS partner_name,
            COALESCE(SUM(t.fee),0) AS total_fees,
            COALESCE(SUM(t.collected),0) AS total_collected,
            COUNT(t.id) AS task_count
@@ -172,8 +183,8 @@ require 'includes/header.php';
 }
 .clients-page .desktop-table th,
 .clients-page .desktop-table td {
-    width: calc(100% / 13);
-    max-width: calc(100% / 13);
+    width: calc(100% / 14);
+    max-width: calc(100% / 14);
     white-space: normal;
     overflow-wrap: break-word;
     padding-left: 5px;
@@ -323,6 +334,16 @@ require 'includes/header.php';
             </select>
 
 
+            <select name="partner_id">
+                <option value="">Συνεργάτης</option>
+                <option value="none" <?= $partnerInput === 'none' ? 'selected' : '' ?>>Χωρίς συνεργάτη</option>
+                <?php foreach (crm_client_partner_options($mysqli) as $partnerIdOption => $partnerName): ?>
+                    <option value="<?= (int)$partnerIdOption ?>" <?= $partnerId === (int)$partnerIdOption ? 'selected' : '' ?>>
+                        <?= htmlspecialchars($partnerName, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?>
+                    </option>
+                <?php endforeach; ?>
+            </select>
+
             <select name="is_active"><option value="">Κατάσταση πελάτη</option><option value="1" <?= $isActive==='1' ? 'selected' : '' ?>>Ενεργός</option><option value="0" <?= $isActive==='0' ? 'selected' : '' ?>>Ανενεργός</option></select>
             <select name="vat"><option value="">ΦΠΑ</option><option value="yes" <?= $vat==='yes' ? 'selected' : '' ?>>Με ΦΠΑ</option><option value="no" <?= $vat==='no' ? 'selected' : '' ?>>Χωρίς ΦΠΑ</option></select>
             <select name="vat_type"><option value="">Τύπος ΦΠΑ</option><option value="Μηνιαίο" <?= $vatType==='Μηνιαίο' ? 'selected' : '' ?>>Μηνιαίο</option><option value="Τριμηνιαίο" <?= $vatType==='Τριμηνιαίο' ? 'selected' : '' ?>>Τριμηνιαίο</option></select>
@@ -357,6 +378,7 @@ require 'includes/header.php';
                     <th>Κατηγορία</th>
                     <th>Τηλέφωνο</th>
                     <th>Email</th>
+                    <th>Συνεργάτης</th>
                     <th>Ενεργός</th><th>Έναρξη</th><th>Διακοπή</th><th>Μισθοδοσία</th>
                     <th>Αμοιβές</th>
                     <th>Εισπράξεις</th>
@@ -372,6 +394,7 @@ require 'includes/header.php';
                     <td><?= htmlspecialchars((string)($c['category'] ?? ''), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?></td>
                     <td><?= htmlspecialchars((string)($c['phone'] ?? ''), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?></td>
                     <td><?= htmlspecialchars((string)($c['email'] ?? ''), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?></td>
+                    <td><?= htmlspecialchars($c['partner_name'] ?? '', ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?></td>
                     <td><?= !empty($c['has_professional_profile']) ? (!empty($c['professional_is_active']) ? 'Ναι' : 'Όχι') : '—' ?></td>
                     <td><?= htmlspecialchars(greekDateFromDb($c['professional_start_date'] ?? ''), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?></td><td><?= htmlspecialchars(greekDateFromDb($c['professional_end_date'] ?? ''), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?></td>
                     <td><?= !empty($c['has_professional_profile']) ? (!empty($c['professional_has_payroll']) ? 'Ναι' : 'Όχι') : '—' ?></td>
@@ -421,6 +444,13 @@ require 'includes/header.php';
                 <div class="mobile-card-row">
                     <span class="mobile-card-label">Email:</span>
                     <span><?= htmlspecialchars($c['email']) ?></span>
+                </div>
+                <?php endif; ?>
+
+                <?php if ($c['partner_name'] !== null): ?>
+                <div class="mobile-card-row">
+                    <span class="mobile-card-label">Συνεργάτης</span>
+                    <span><?= htmlspecialchars($c['partner_name'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?></span>
                 </div>
                 <?php endif; ?>
 

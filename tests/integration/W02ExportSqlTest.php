@@ -45,9 +45,27 @@ final class W02ExportSqlTest extends TestCase
         $pdf = $this->request('/exports/export_analysis_partners_pdf.php?partner_id=910001');
 
         self::assertSame(200, $excel['status']);
-        self::assertStringContainsString('W01 Fixture Task', $excel['body']);
+        self::assertStringStartsWith('PK', $excel['body']);
+        self::assertSame(
+            'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+            $excel['headers']['content-type']
+        );
         self::assertSame(200, $pdf['status']);
-        self::assertStringContainsString('W01 Fixture Task', $pdf['body']);
+        self::assertStringStartsWith('%PDF-', $pdf['body']);
+        self::assertStringContainsString('attachment;', strtolower($pdf['headers']['content-disposition']));
+
+        $pdfPath = tempnam(sys_get_temp_dir(), 'crm-analysis-partner-');
+        self::assertNotFalse($pdfPath);
+        try {
+            file_put_contents($pdfPath, $pdf['body']);
+            exec('pdftotext -layout ' . escapeshellarg($pdfPath) . ' -', $pdfText, $status);
+            self::assertSame(0, $status);
+            self::assertStringContainsString('Ανάλυση Συνεργάτη', implode("\n", $pdfText));
+            self::assertStringContainsString('W01 Fixture Task', implode("\n", $pdfText));
+            self::assertStringNotContainsString('????', implode("\n", $pdfText));
+        } finally {
+            unlink($pdfPath);
+        }
     }
 
     public function testTaskExportsTreatSqlLikeSearchAsFilterData(): void
@@ -57,9 +75,17 @@ final class W02ExportSqlTest extends TestCase
         $pdf = $this->request('/exports/export_tasks_pdf.php?' . $query);
 
         self::assertSame(200, $excel['status']);
-        self::assertStringNotContainsString('W01 Fixture Task', $excel['body']);
+        self::assertStringStartsWith('PK', $excel['body']);
+        self::assertSame(
+            'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+            $excel['headers']['content-type']
+        );
         self::assertSame(200, $pdf['status']);
-        self::assertStringNotContainsString('W01 Fixture Task', $pdf['body']);
+        self::assertStringStartsWith('%PDF-', $pdf['body']);
+        self::assertStringContainsString('attachment;', strtolower($pdf['headers']['content-disposition']));
+        $pdfText = self::extractPdfText($pdf['body']);
+        self::assertStringContainsString('Αναφορά Εργασιών', $pdfText);
+        self::assertStringNotContainsString('????', $pdfText);
     }
 
     public function testClientExportsTreatSqlLikeCategoryAsFilterData(): void
@@ -172,7 +198,7 @@ final class W02ExportSqlTest extends TestCase
             $partnerExport = $this->request('/exports/export_analysis_partners_excel.php?partner_id=910001');
             $professionalExport = $this->request('/exports/export_active_professionals_excel.php');
 
-            self::assertStringContainsString('&#039;=1+1', $taskExport['body']);
+            self::assertXlsxCellIsLiteralText($taskExport['body'], '=1+1');
             self::assertStringContainsString('&#039;+SUM(1,1)', $clientExport['body']);
             self::assertStringContainsString('&#039;@SUM(1,1)', $partnerExport['body']);
             self::assertXlsxCellIsLiteralText($professionalExport['body'], '=1+1');
@@ -284,6 +310,19 @@ final class W02ExportSqlTest extends TestCase
                 $sheet->toArray()
             ));
             self::assertStringNotContainsString($needle, $values);
+        } finally {
+            unlink($path);
+        }
+    }
+
+    private static function extractPdfText(string $contents): string
+    {
+        $path = tempnam(sys_get_temp_dir(), 'w02-task-pdf-');
+        try {
+            file_put_contents($path, $contents);
+            exec('pdftotext -layout ' . escapeshellarg($path) . ' -', $lines, $status);
+            self::assertSame(0, $status);
+            return implode("\n", $lines);
         } finally {
             unlink($path);
         }

@@ -37,6 +37,8 @@ final class ClientImportWithoutCodeTest extends TestCase
             if (isset($this->prefix)) {
                 $stmt = $this->db->prepare('DELETE FROM clients WHERE name LIKE ?');
                 $stmt->execute([$this->prefix . '%']);
+                $stmt = $this->db->prepare('DELETE FROM partners WHERE fullname LIKE ?');
+                $stmt->execute([$this->prefix . '%']);
             }
             $this->db->close();
         }
@@ -74,6 +76,57 @@ final class ClientImportWithoutCodeTest extends TestCase
         $stmt = $this->db->prepare('SELECT professional_code,category,professional_start_date,professional_end_date FROM clients WHERE name=?');
         $stmt->execute([$this->prefix . ' Legacy']);
         self::assertSame(['professional_code'=>null,'category'=>'Ατομική Επιχείρηση','professional_start_date'=>'1986-03-12','professional_end_date'=>null], $stmt->get_result()->fetch_assoc());
+    }
+
+    public function testPartnerColumnAssignsAnExistingPartnerAndAllowsBlankValues(): void
+    {
+        $partner = $this->prefix . ' Συνεργάτης';
+        $partnerId = $this->createPartner($partner);
+        foreach ([[], ['Κωδικός']] as $prefixColumns) {
+            $prefixValues = $prefixColumns === [] ? [] : ['IGNORED'];
+            $response = $this->upload([
+                [...$prefixColumns, ...self::HEADERS, 'Συνεργάτης'],
+                [...$prefixValues, ...$this->row(' Assigned ' . count($prefixColumns)), ' ' . $partner . ' '],
+                [...$prefixValues, ...$this->row(' Blank ' . count($prefixColumns)), ''],
+            ]);
+            self::assertSame(200, $response['status']);
+        }
+        self::assertSame(200, $this->upload([self::HEADERS, $this->row(' Omitted')])['status']);
+
+        $stmt = $this->db->prepare('SELECT name, partner_id FROM clients WHERE name LIKE ? ORDER BY id');
+        $stmt->execute([$this->prefix . '%']);
+        self::assertSame([
+            [$this->prefix . ' Assigned 0', $partnerId],
+            [$this->prefix . ' Blank 0', null],
+            [$this->prefix . ' Assigned 1', $partnerId],
+            [$this->prefix . ' Blank 1', null],
+            [$this->prefix . ' Omitted', null],
+        ], $stmt->get_result()->fetch_all());
+    }
+
+    public function testUnknownOrAmbiguousPartnerRejectsTheWorkbookWithoutImportingOtherRows(): void
+    {
+        $ambiguous = $this->prefix . ' Ίδιο όνομα';
+        $this->createPartner($ambiguous);
+        $this->createPartner($ambiguous);
+
+        foreach ([$this->prefix . ' Άγνωστος', $ambiguous] as $invalidPartner) {
+            $response = $this->upload([
+                [...self::HEADERS, 'Συνεργάτης'],
+                [...$this->row(' Valid'), ''],
+                [...$this->row(' Invalid'), $invalidPartner],
+            ]);
+            self::assertSame(400, $response['status'], 'An invalid partner name must reject the workbook.');
+            self::assertStringContainsString('Γραμμή 3', $response['body']);
+            self::assertCount(0, $this->importedRows());
+        }
+    }
+
+    private function createPartner(string $name): int
+    {
+        $stmt = $this->db->prepare('INSERT INTO partners (fullname) VALUES (?)');
+        $stmt->execute([$name]);
+        return $this->db->insert_id;
     }
 
     public function testMalformedHeadersDoNotPartiallyImportRows(): void

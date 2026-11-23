@@ -250,3 +250,13 @@
 - Entirely empty rows, including formatted trailing rows, are ignored; a partially filled row without a name still rejects the complete batch.
 - A workbook with 184 clients and unused column dimensions extending to XFD imports successfully with PHP `memory_limit=128M`.
 - Client and legacy professional forms save without a code, and professional reports contain no code column.
+
+## Συνεργάτης πελάτη (CLT-11)
+
+- **AT-70 / CLT-11:** Η δημιουργία και η επεξεργασία πελάτη αποθηκεύουν έγκυρη ανάθεση ή κενή τιμή.
+- Η νέα εργασία προτείνει τον συνεργάτη πελάτη και αποθηκεύει την τελική επιλογή του χρήστη, ακόμη και όταν είναι κενή.
+- Η αλλαγή ανάθεσης πελάτη διατηρεί τις υπάρχουσες εργασίες και επαναλήψεις.
+- Τα παλιά Excel και οι κενές τιμές εισάγονται με NULL. Ένα μοναδικό όνομα συνδέει τον αντίστοιχο συνεργάτη και τα άγνωστα ή διπλά ονόματα απορρίπτουν την εισαγωγή.
+- Οι εξαγωγές δείχνουν το όνομα του συνδεδεμένου συνεργάτη ή κενή τιμή.
+- Το φίλτρο συνεργάτη στην αρχική σελίδα και στη λίστα πελατών επιλέγει πελάτες του συγκεκριμένου συνεργάτη ή χωρίς συνεργάτη και εφαρμόζεται και στις εξαγωγές Excel/PDF.
+- Το PDF πελατών περιλαμβάνει όλα τα πεδία της αναφοράς, συμπεριλαμβανομένων ΦΠΑ, τύπου ΦΠΑ και συνεργάτη, με σωστή στοίχιση συνόλων.

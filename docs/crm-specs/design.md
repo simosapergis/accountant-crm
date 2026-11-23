@@ -305,3 +305,13 @@ Entirely empty rows are skipped, while partially filled rows remain subject to r
 Import detects the supported header layout, maps columns by their expected header names, and validates the complete batch before inserting it in one transaction.
 New inserts omit nullable `professional_code`; updates do not modify it.
 Historical migrations and existing code values are retained for rollback; all current user flows use `clients.id`.
+
+## Σύνδεση συνεργάτη με πελάτη (CLT-11)
+
+Το migration προσθέτει nullable `clients.partner_id` που δείχνει στο `partners.id` με `ON DELETE SET NULL`.
+Η προσθήκη αφήνει τις παλιές εγγραφές κενές.
+Η επαναφορά παλιότερου κώδικα μπορεί να αφήσει τη νέα στήλη στη βάση ώστε να διατηρηθούν οι αναθέσεις.
+Στο import η απουσία στήλης ή τιμής αποθηκεύεται ως NULL.
+Κάθε μη κενό όνομα πρέπει να αντιστοιχεί σε μία εγγραφή συνεργάτη, σύμφωνα με τη σύγκριση ονομάτων της βάσης.
+Άγνωστο ή διφορούμενο όνομα δίνει μήνυμα γραμμής και ακυρώνει ολόκληρη την εισαγωγή.
+Η προεπιλογή εφαρμόζεται στη φόρμα νέας εργασίας κατά την επιλογή πελάτη.

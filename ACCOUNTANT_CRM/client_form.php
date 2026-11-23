@@ -45,9 +45,20 @@ if ($id) {
     $client = $stmt->get_result()->fetch_assoc();
 }
 
+require_once __DIR__ . '/includes/client_partner.php';
+$clientPartnerOptions = crm_client_partner_options($mysqli);
+
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    $partnerInput = $_POST['partner_id'] ?? '';
+    $partnerId = null;
+    if (!crm_client_partner_is_valid($partnerInput, $clientPartnerOptions)) {
+        $saveError = 'Επιλέξτε έγκυρο συνεργάτη.';
+    } elseif ($partnerInput !== '') {
+        $partnerId = (int)$partnerInput;
+    }
     $id = !empty($_POST['id']) ? (int)$_POST['id'] : null;
     $client = [
+        'partner_id' => $partnerId,
         'name' => trim($_POST['name'] ?? ''),
         'afm' => trim($_POST['afm'] ?? ''),
         'category' => is_string($_POST['category'] ?? null) ? trim($_POST['category']) : '',
@@ -76,23 +87,23 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
         if ($id) {
             $stmt = $mysqli->prepare(
-                'UPDATE clients SET name=?, afm=?, category=?, phone=?, email=?, has_professional_profile=?, professional_is_active=?, professional_start_date=?, professional_end_date=?, professional_has_vat=?, professional_vat_type=?, professional_has_payroll=? WHERE id=?'
+                'UPDATE clients SET name=?, afm=?, category=?, phone=?, email=?, has_professional_profile=?, professional_is_active=?, professional_start_date=?, professional_end_date=?, professional_has_vat=?, professional_vat_type=?, professional_has_payroll=?, partner_id=? WHERE id=?'
             );
             $stmt->bind_param(
-                'sssssiissisii', $client['name'], $client['afm'], $client['category'],
+                'sssssiissisiii', $client['name'], $client['afm'], $client['category'],
                 $client['phone'], $client['email'], $client['has_professional_profile'],
                 $client['professional_is_active'], $client['professional_start_date'], $client['professional_end_date'],
-                $client['professional_has_vat'], $client['professional_vat_type'], $client['professional_has_payroll'], $id
+                $client['professional_has_vat'], $client['professional_vat_type'], $client['professional_has_payroll'], $partnerId, $id
             );
         } else {
             $stmt = $mysqli->prepare(
-                'INSERT INTO clients (name, afm, category, phone, email, has_professional_profile, professional_is_active, professional_start_date, professional_end_date, professional_has_vat, professional_vat_type, professional_has_payroll) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)'
+                'INSERT INTO clients (name, afm, category, phone, email, has_professional_profile, professional_is_active, professional_start_date, professional_end_date, professional_has_vat, professional_vat_type, professional_has_payroll, partner_id) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)'
             );
             $stmt->bind_param(
-                'sssssiissisi', $client['name'], $client['afm'], $client['category'], $client['phone'], $client['email'],
+                'sssssiissisii', $client['name'], $client['afm'], $client['category'], $client['phone'], $client['email'],
                 $client['has_professional_profile'], $client['professional_is_active'],
                 $client['professional_start_date'], $client['professional_end_date'], $client['professional_has_vat'],
-                $client['professional_vat_type'], $client['professional_has_payroll']
+                $client['professional_vat_type'], $client['professional_has_payroll'], $partnerId
             );
         }
 
@@ -125,34 +136,38 @@ require 'includes/header.php';
         <?php endif; ?>
         <div class="form-row">
             <div class="form-group">
-                <label>Επωνυμία</label>
-                <input type="text" name="name" value="<?= htmlspecialchars($client['name']) ?>" required>
+                <label for="client-name">Επωνυμία</label>
+                <input id="client-name" type="text" name="name" value="<?= htmlspecialchars($client['name']) ?>" required>
+            </div>
+            <div class="form-group">
+                <label for="client-afm">ΑΦΜ</label>
+                <input id="client-afm" type="text" name="afm" value="<?= htmlspecialchars($client['afm'] ?? '') ?>">
             </div>
         </div>
 
         <div class="form-row">
             <div class="form-group">
-                <label>ΑΦΜ</label>
-                <input type="text" name="afm" value="<?= htmlspecialchars($client['afm'] ?? '') ?>">
-            </div>
-            <div class="form-group">
-                <label>Κατηγορία</label>
-                <select name="category">
+                <label for="client-category">Κατηγορία</label>
+                <select id="client-category" name="category">
                 <?php foreach (crm_client_categories() as $categoryOption): ?>
                     <option value="<?= htmlspecialchars($categoryOption, ENT_QUOTES, 'UTF-8') ?>" <?= ($client['category']) === $categoryOption ? 'selected' : '' ?>><?= htmlspecialchars($categoryOption, ENT_QUOTES, 'UTF-8') ?></option>
                 <?php endforeach; ?>
-            </select>
+                </select>
+            </div>
+            <div class="form-group">
+                <label for="client-phone">Τηλέφωνο</label>
+                <input id="client-phone" type="text" name="phone" value="<?= htmlspecialchars($client['phone'] ?? '') ?>">
             </div>
         </div>
 
         <div class="form-row">
             <div class="form-group">
-                <label>Τηλέφωνο</label>
-                <input type="text" name="phone" value="<?= htmlspecialchars($client['phone'] ?? '') ?>">
+                <label for="client-email">Email</label>
+                <input id="client-email" type="email" name="email" value="<?= htmlspecialchars($client['email'] ?? '') ?>">
             </div>
             <div class="form-group">
-                <label>Email</label>
-                <input type="email" name="email" value="<?= htmlspecialchars($client['email'] ?? '') ?>">
+                <?php $selectedClientPartner = $client['partner_id'] ?? null; ?>
+                <?php require __DIR__ . '/includes/client_partner_field.php'; ?>
             </div>
         </div>
 
