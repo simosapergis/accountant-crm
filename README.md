@@ -1,188 +1,64 @@
 # Accountant CRM
 
-## Run with Docker
+Accountant CRM is a PHP and MariaDB web application for managing accounting office clients, tasks, appointments, and related records.
+It includes task and client management, recurring tasks, reusable task titles and payment methods, a personal diary, and PDF/Excel exports.
 
-From the project root, create a local environment file and start the app:
+## Run locally with Docker Compose
 
-```bash
-cp .env.example .env
-docker compose up --build
-```
+Requirements: Docker Desktop or Docker Engine with the Compose plugin.
 
-Then open <http://localhost:8080>. MariaDB imports `accountant_crm.sql` on its first
-startup, and the app connects to it using the values in `.env`. Change the example
-passwords in `.env` before using this setup beyond local development.
+1. Copy `.env.example` to `.env` if you have not already created it.
+2. Add a private signing key of at least 32 characters to `.env`:
 
-To stop the containers, press `Ctrl+C` and run `docker compose down`. To also
-delete the database volume and start with an empty database next time, run
-`docker compose down -v` (this permanently deletes the local database data).
+   ```bash
+   printf 'CRM_SECURITY_HMAC_KEY=%s\n' "$(openssl rand -hex 32)" >> .env
+   ```
 
-The included SQL file contains the schema but no login users. Create your own
-administrator through the local command line:
+3. Start the application and database:
 
-```bash
-docker compose exec -it app php create_user.php
-```
+   ```bash
+   docker compose up --build -d
+   ```
 
-The script prompts for the account details and password, hides password input,
-and is restricted to CLI use. It accepts `admin` or `user` as the role; choose
-`admin` for your own account. Do not expose this command through a web page.
+4. Open <http://localhost:8080>.
+5. Create an administrator account from the project root:
 
-Το **Accountant CRM** είναι μια δωρεάν web εφαρμογή CRM, σχεδιασμένη ειδικά για λογιστικά – φοροτεχνικά γραφεία.  
-Στόχος της είναι η οργάνωση εργασιών, πελατών, επαγγελματιών και ραντεβού, με έμφαση στην απλότητα και την καθημερινή χρήση.
+   ```bash
+   docker compose exec -it app php create_user.php
+   ```
 
-Η εφαρμογή διατίθεται **δωρεάν σε συναδέλφους** για προσωπική ή επαγγελματική χρήση.
+The database is initialized from `accountant_crm.sql` on its first startup.
+The SQL file creates the schema but does not create login accounts.
+The account creation command runs interactively and accepts the `admin` or `user` role.
 
----
+To stop the containers, run `docker compose down`.
+The database is stored in a Docker volume and remains available when containers are stopped.
+To permanently delete the local database volume and its data, run `docker compose down -v`.
 
-## 🚀 Χαρακτηριστικά
+The example database credentials in `.env.example` are for local development only.
+Use private credentials and a unique signing key for any shared or hosted environment.
 
-- Διαχείριση Εργασιών (CRM)
-- Διαχείριση Πελατών
-- Διαχείριση Ενεργών / Ανενεργών Επαγγελματιών
-- MyDiary – Προσωπικό ημερολόγιο ανά χρήστη
-- Ραντεβού & σημειώσεις ημέρας
-- Οικονομική παρακολούθηση (αμοιβές – εισπράξεις – υπόλοιπα)
-- Εξαγωγές σε Excel & PDF
-- Responsive σχεδίαση (Desktop & Mobile)
-- Ασφαλές Login με hashed passwords
+## Local development without Docker
 
----
+The application requires PHP 8.3, MariaDB 10.11, and the PHP `mysqli`, `gd`, `mbstring`, and `zip` extensions.
+Configure the application using a private PHP configuration file outside the web root, as described in [the deployment guide](docs/crm-specs/deployment.md).
+Install the PHP dependencies from the application directory with `composer install`.
 
-## 🛠️ Τεχνολογίες
+## Project structure
 
-- PHP 8.2+
-- MySQL / MariaDB
-- HTML / CSS / JavaScript
-- Bootstrap 5
-- Composer (προαιρετικά – για Excel exports)
-- PhpSpreadsheet
+- `ACCOUNTANT_CRM/` contains the PHP application, assets, exports, imports, migrations, and CLI commands.
+- `accountant_crm.sql` contains the initial database schema used by Docker Compose.
+- `docs/crm-specs/` contains requirements, design decisions, acceptance criteria, development workflow, deployment guidance, and implementation status.
+- `tests/` contains the automated test harness and browser tests.
+- `COMMANDS.md` documents useful local Docker and database commands.
 
----
+## Development and tests
 
-## 📁 Δομή Project (ενδεικτικά)
+Read [the specification entry point](docs/crm-specs/START_HERE.md) before making substantial feature, security, schema, or deployment changes.
+It links to the canonical requirements and acceptance criteria and describes the test workflow.
+The test harness has separate dependencies under `tests/`; consult the documented test setup before running tests.
 
-/
-├── includes/
-│ ├── db.sample.php
-│ ├── auth.php
-│ └── functions.php
-├── ajax/
-│ └── search_clients.php
-├── database/
-│ └── accountant_crm.sql
-├── exports/
-├── imports/
-├── vendor/
-├── login.php
-├── dashboard.php
-├── tasks.php
-├── mydiary.php
-└── README.md
+## Deployment
 
-yaml
-Αντιγραφή κώδικα
-
----
-
-## 📦 Εγκατάσταση
-
-### 🔹 Βήμα 1 – Κατέβασμα Κώδικα
-
-```bash
-git clone git@github.com:simosapergis/accountant-crm.git
-ή κατεβάστε το ZIP από το GitHub και αποσυμπιέστε το.
-
-🔹 Βήμα 2 – Βάση Δεδομένων
-Δημιουργήστε νέα βάση MySQL (π.χ. accountant_crm)
-
-Εισάγετε το αρχείο:
-
-pgsql
-Αντιγραφή κώδικα
-accountant_crm.sql
-ℹ️ Το αρχείο περιλαμβάνει μόνο τη δομή, χωρίς δεδομένα.
-
-🔹 Βήμα 3 – Ρύθμιση Σύνδεσης Βάσης
-Αντιγράψτε το αρχείο:
-
-bash
-Αντιγραφή κώδικα
-includes/db.sample.php
-Μετονομάστε το σε:
-
-bash
-Αντιγραφή κώδικα
-includes/db.php
-Συμπληρώστε τα στοιχεία σύνδεσης:
-
-php
-Αντιγραφή κώδικα
-<?php
-$mysqli = new mysqli(
-    "localhost",
-    "db_user",
-    "db_password",
-    "db_name"
-);
-
-if ($mysqli->connect_error) {
-    die("Database connection failed: " . $mysqli->connect_error);
-}
-
-$mysqli->set_charset("utf8mb4");
-🔹 Βήμα 4 – Composer (προαιρετικό)
-Απαραίτητο μόνο αν χρησιμοποιείτε εξαγωγές Excel:
-
-bash
-Αντιγραφή κώδικα
-composer install
-Αν δεν χρειάζεστε Excel exports, μπορείτε να παραλείψετε αυτό το βήμα.
-
-🔹 Βήμα 5 – Δημιουργία Πρώτου Χρήστη
-Με Docker, δημιουργήστε τον δικό σας χρήστη από το terminal:
-
-```bash
-docker compose exec -it app php create_user.php
-```
-🔹 Βήμα 6 – Πρόσβαση στην Εφαρμογή
-Ανοίξτε στον browser:
-
-pgsql
-Αντιγραφή κώδικα
-http://your-domain/login.php
-Συνδεθείτε με τον χρήστη που δημιουργήσατε.
-
-📅 MyDiary
-Το MyDiary είναι προσωπικό ημερολόγιο ανά χρήστη και περιλαμβάνει:
-
-Προβολή εργασιών CRM ανά ημέρα
-
-Προσωπικά ραντεβού
-
-Σημειώσεις ημέρας
-
-Μηνιαία προβολή (calendar ή list view)
-
-🔐 Ασφάλεια
-Password hashing (password_hash)
-
-Sessions
-
-SQL prepared statements
-
-Έλεγχος πρόσβασης χρηστών
-
-📄 Άδεια Χρήσης
-MIT License
-
-Η εφαρμογή διατίθεται δωρεάν, χωρίς καμία εγγύηση.
-Μπορείτε να τη χρησιμοποιήσετε, να τη τροποποιήσετε και να τη διανείμετε ελεύθερα.
-
-
-
-
-
----
-
-
+Deployment requires environment-specific configuration, database migration, web-root and subdirectory setup, and scheduler configuration for recurring tasks.
+Follow [the deployment guide](docs/crm-specs/deployment.md) and verify its hosting-specific requirements before deploying.
