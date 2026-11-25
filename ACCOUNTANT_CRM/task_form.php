@@ -324,6 +324,7 @@ require "includes/header.php";
 function addClientToDropdown(id, name) {
     document.getElementById("client_search").value = name;
     document.getElementById("client_id").value = id;
+    suggestClientPartner(null);
     if (Array.isArray(clientListCache) && !clientListCache.some(client => String(client.id) === String(id))) {
         clientListCache.push({ id: Number(id), name: name, afm: "" });
         clientListCache.sort((a, b) => a.name.localeCompare(b.name));
@@ -448,8 +449,8 @@ function updateTaskTitleInput() {
             </div>
 
             <div class="form-group">
-                <label>Συνεργάτης</label>
-                <select name="partner_id" style="height:48px;">
+                <label for="task_partner_id">Συνεργάτης</label>
+                <select id="task_partner_id" name="partner_id" style="height:48px;">
                     <option value="">—</option>
                     <?php while ($p = $partners->fetch_assoc()): ?>
                         <option value="<?= $p['id'] ?>" <?= ((string)$p['id'] === (string)($task['partner_id'] ?? '')) ? "selected":"" ?>>
@@ -654,6 +655,19 @@ function renderMessage(message, color = "#6b7280") {
     setClientResultsOpen(true);
 }
 
+const taskPartner = document.getElementById("task_partner_id");
+const isNewTask = <?= $id ? 'false' : 'true' ?>;
+let partnerChosenManually = <?= $_SERVER['REQUEST_METHOD'] === 'POST' ? 'true' : 'false' ?>;
+taskPartner.addEventListener("change", () => {
+    partnerChosenManually = true;
+});
+
+function suggestClientPartner(partnerId) {
+    if (!isNewTask || partnerChosenManually) return;
+    const value = String(partnerId ?? "");
+    taskPartner.value = Array.from(taskPartner.options).some(option => option.value === value) ? value : "";
+}
+
 function renderResults(data) {
     box.innerHTML = "";
 
@@ -681,6 +695,7 @@ function renderResults(data) {
         button.addEventListener("click", () => {
             input.value = c.name;
             document.getElementById("client_id").value = c.id;
+            suggestClientPartner(c.partner_id);
             hideResults();
         });
         box.appendChild(button);
@@ -742,6 +757,7 @@ input.addEventListener("input", function () {
 
     // Αν αλλάξει το κείμενο, καθάρισε το client_id για να μη μείνει λάθος παλιός πελάτης.
     document.getElementById("client_id").value = "";
+    suggestClientPartner(null);
     clearTimeout(timer);
 
     if (showingAllClients) {

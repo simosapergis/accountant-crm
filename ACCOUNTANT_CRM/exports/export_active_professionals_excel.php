@@ -61,8 +61,9 @@ $sql = "
     SELECT c.id, c.name AS fullname, c.afm, c.category, c.phone, c.email,
            c.professional_is_active AS is_active, c.professional_start_date AS start_date,
            c.professional_end_date AS end_date, c.professional_has_vat AS has_vat,
-           c.professional_vat_type AS vat_type, c.professional_has_payroll AS has_payroll
+           c.professional_vat_type AS vat_type, c.professional_has_payroll AS has_payroll, p.fullname AS partner_name
     FROM clients c
+    LEFT JOIN partners p ON p.id = c.partner_id
     $where
     ORDER BY c.name ASC, c.id ASC
 ";
@@ -80,9 +81,9 @@ $sheet->setTitle("Ενεργοί Επαγγελματίες");
 /* -------------------------------------------------------------
    ΚΕΦΑΛΙΔΕΣ
 -------------------------------------------------------------- */
-$headers = array_combine(array_map(static fn($column) => $column . '1', range('A', 'K')), [
+$headers = array_combine(array_map(static fn($column) => $column . '1', range('A', 'L')), [
     'Ονοματεπώνυμο', 'ΑΦΜ', 'Κατηγορία', 'Τηλέφωνο', 'Email', 'Ενεργός',
-    'Ημερομηνία Έναρξης', 'Ημερομηνία Διακοπής', 'ΦΠΑ', 'Τύπος ΦΠΑ', 'Μισθοδοσία',
+    'Ημερομηνία Έναρξης', 'Ημερομηνία Διακοπής', 'ΦΠΑ', 'Τύπος ΦΠΑ', 'Μισθοδοσία', 'Συνεργάτης',
 ]);
 
 foreach ($headers as $cell => $title) {
@@ -90,8 +91,8 @@ foreach ($headers as $cell => $title) {
 }
 
 /* Στυλ κεφαλίδων */
-$sheet->getStyle("A1:K1")->getFont()->setBold(true);
-$sheet->getStyle("A1:K1")->getFill()
+$sheet->getStyle("A1:L1")->getFont()->setBold(true);
+$sheet->getStyle("A1:L1")->getFill()
     ->setFillType(\PhpOffice\PhpSpreadsheet\Style\Fill::FILL_SOLID)
     ->getStartColor()->setARGB('FFE2E3E5');
 
@@ -116,13 +117,14 @@ while ($row = $result->fetch_assoc()) {
     $sheet->setCellValueExplicit("J$rowNum", (string)($row['vat_type'] ?? ''), DataType::TYPE_STRING);
     $sheet->setCellValue("K$rowNum", $row['has_payroll'] ? 'ΝΑΙ' : 'ΟΧΙ');
 
+    $sheet->setCellValueExplicit("L$rowNum", $row['partner_name'] ?? '', DataType::TYPE_STRING);
     $rowNum++;
 }
 
 /* -------------------------------------------------------------
    AUTO SIZE ΣΤΙΣ ΣΤΗΛΕΣ
 -------------------------------------------------------------- */
-foreach (range('A','K') as $col) {
+foreach (range('A','L') as $col) {
     $sheet->getColumnDimension($col)->setAutoSize(true);
 }
 

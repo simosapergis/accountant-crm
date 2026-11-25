@@ -14,10 +14,10 @@ if (!$showAll && mb_strlen($q) < 2) {
 }
 
 if ($showAll) {
-    $res = $mysqli->query('SELECT id, name, afm FROM clients ORDER BY name ASC');
+    $res = $mysqli->query('SELECT id, name, afm, partner_id FROM clients ORDER BY name ASC');
 } else {
     $sql = "
-        SELECT id, name, afm
+        SELECT id, name, afm, partner_id
         FROM clients
         WHERE name LIKE ?
            OR afm LIKE ?

@@ -132,3 +132,11 @@
 - Old 12-column and legacy 8-column files remain accepted; their code column is ignored even when blank or repeated.
 - Imports append independent records and do not introduce name/AFM-based merging or deduplication.
 - Historical database codes are retained without use; no destructive column removal is required.
+
+## Συνεργάτης πελάτη
+
+- **CLT-11:** Κάθε πελάτης μπορεί να συνδέεται με έναν υπάρχοντα συνεργάτη ή να μένει χωρίς συνεργάτη.
+- Η αρχική σελίδα και η λίστα πελατών παρέχουν φίλτρο συνεργάτη, με επιλογή πελατών χωρίς συνεργάτη. Το φίλτρο ισχύει στις εξαγωγές Excel και PDF.
+- Η επιλογή πελάτη σε νέα εργασία προτείνει τον συνεργάτη του και επιτρέπει αλλαγή ή καθαρισμό πριν από την αποθήκευση.
+- Η αλλαγή συνεργάτη πελάτη διατηρεί τις αναθέσεις υπαρχουσών εργασιών και κανόνων επανάληψης.
+- Το Excel δέχεται προαιρετική στήλη «Συνεργάτης» μετά τη «Μισθοδοσία» και οι εξαγωγές Excel περιλαμβάνουν το όνομα του συνεργάτη.

@@ -619,11 +619,23 @@ final class W02CsrfTest extends TestCase
         $response = $this->request('/exports/export_analysis_partners_excel.php?partner_id=910001', 'GET', [], $session['cookie']);
 
         self::assertSame(200, $response['status']);
-        self::assertStringNotContainsString($name, $response['body']);
-        self::assertStringContainsString(
-            'W02 Excel &lt;img src=x onerror=&quot;window.crmXss=1&quot;&gt;',
-            $response['body']
-        );
+        self::assertStringStartsWith('PK', $response['body']);
+        $archivePath = tempnam(sys_get_temp_dir(), 'crm-partner-xlsx-');
+        self::assertNotFalse($archivePath);
+        try {
+            file_put_contents($archivePath, $response['body']);
+            $archive = new ZipArchive();
+            self::assertTrue($archive->open($archivePath));
+            $workbookText = '';
+            for ($index = 0; $index < $archive->numFiles; $index++) {
+                $workbookText .= $archive->getFromIndex($index);
+            }
+            $archive->close();
+            self::assertStringContainsString('&lt;img src=x onerror=&quot;window.crmXss=1&quot;&gt;', $workbookText);
+            self::assertStringNotContainsString('<img src=x', $workbookText);
+        } finally {
+            unlink($archivePath);
+        }
     }
 
     public function testDiaryValuesAreEscapedBeforeEmbeddingInInlineJavaScript(): void

@@ -265,13 +265,45 @@ final class W05TaskPaymentsTest extends TestCase
 
         foreach ([$list, $form, $excel, $pdf, $partner, $partnerTasks, $partnerExcel, $partnerPdf] as $response) {
             self::assertSame(200, $response['status']);
-            self::assertStringContainsString('W05 Card', $response['body']);
         }
         self::assertStringContainsString('<span><strong>Μέσο είσπραξης:</strong> W05 Card</span>', $list['body'], 'The task mobile card must render the stored payment-method snapshot.');
+        self::assertStringContainsString('W05 Card', $form['body']);
+        self::assertStringStartsWith('PK', $excel['body']);
+        self::assertStringContainsString('W05 Card', $this->xlsxText($excel['body']));
+        self::assertStringStartsWith('%PDF-', $pdf['body']);
+        self::assertStringContainsString('W05 Card', $this->pdfText($pdf['body']));
+        self::assertStringContainsString('W05 Card', $this->xlsxText($partnerExcel['body']));
+        self::assertStringContainsString('W05 Card', $this->pdfText($partnerPdf['body']));
         $stored = $this->db->query('SELECT COUNT(*) AS task_count, SUM(fee) AS fees, SUM(collected) AS collections FROM tasks WHERE id=910020')->fetch_assoc();
         self::assertSame('1', (string)$stored['task_count']);
         self::assertSame('25.00', (string)$stored['fees']);
         self::assertSame('5.00', (string)$stored['collections']);
+    }
+
+    private function xlsxText(string $contents): string
+    {
+        require_once CRM_TEST_APP_ROOT . '/vendor/autoload.php';
+        $path = tempnam(sys_get_temp_dir(), 'w05-task-xlsx-');
+        try {
+            file_put_contents($path, $contents);
+            $rows = \PhpOffice\PhpSpreadsheet\IOFactory::load($path)->getActiveSheet()->toArray();
+            return implode("\n", array_map(static fn(array $row): string => implode("\n", array_map('strval', $row)), $rows));
+        } finally {
+            unlink($path);
+        }
+    }
+
+    private function pdfText(string $contents): string
+    {
+        $path = tempnam(sys_get_temp_dir(), 'w05-task-pdf-');
+        try {
+            file_put_contents($path, $contents);
+            exec('pdftotext -layout ' . escapeshellarg($path) . ' -', $lines, $status);
+            self::assertSame(0, $status);
+            return implode("\n", $lines);
+        } finally {
+            unlink($path);
+        }
     }
 
     private function putTask(string $title, string $fee, string $collected, ?int $methodId, ?string $label): void

@@ -1,4 +1,5 @@
 <?php
+ob_start();
 require_once dirname(__DIR__) . '/includes/auth.php';
 require_once dirname(__DIR__) . '/includes/export_filters.php';
 require_once dirname(__DIR__) . '/includes/db.php';
@@ -70,7 +71,7 @@ $res = $stmt->get_result();
     <meta charset="utf-8">
     <title>Αναφορά Εργασιών</title>
     <style>
-        body { font-family: Arial, sans-serif; font-size: 12px; margin: 20px; }
+        body { font-family: DejaVu Sans, sans-serif; font-size: 12px; margin: 20px; }
         h2 { margin-bottom: 10px; }
         table { width:100%; border-collapse: collapse; margin-top: 12px; }
         th, td { border:1px solid #000; padding:4px 6px; }
@@ -133,9 +134,15 @@ $res = $stmt->get_result();
 
 </table>
 
-<p class="note">
-    Για αποθήκευση σε PDF: <strong>Αρχείο → Εκτύπωση → Αποθήκευση ως PDF</strong>
-</p>
-
 </body>
 </html>
+<?php
+$html = ob_get_clean();
+require_once dirname(__DIR__) . '/vendor/autoload.php';
+
+$dompdf = new \Dompdf\Dompdf(['defaultFont' => 'DejaVu Sans']);
+$dompdf->setPaper('A4', 'landscape');
+$dompdf->loadHtml($html, 'UTF-8');
+$dompdf->render();
+$dompdf->stream('tasks_' . date('Ymd_His') . '.pdf', ['Attachment' => true]);
+exit;

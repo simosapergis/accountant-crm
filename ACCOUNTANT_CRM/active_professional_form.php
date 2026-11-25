@@ -10,10 +10,12 @@ require_once "includes/functions.php";
 ============================================================ */
 $id = filter_var($_GET['id'] ?? null, FILTER_VALIDATE_INT) ?: null;
 $pro = null;
+require_once __DIR__ . '/includes/client_partner.php';
+$clientPartnerOptions = crm_client_partner_options($mysqli);
 $saveError = '';
 
 if ($id) {
-    $stmt = $mysqli->prepare("SELECT c.id, c.name AS fullname, c.afm, c.category, c.phone, c.email,
+    $stmt = $mysqli->prepare("SELECT c.id, c.name AS fullname, c.afm, c.category, c.phone, c.email, c.partner_id,
         c.professional_is_active AS is_active,
         c.professional_start_date AS start_date, c.professional_end_date AS end_date,
         c.professional_has_vat AS has_vat, c.professional_vat_type AS vat_type,
@@ -39,6 +41,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['delete_professional']
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $id = filter_var($_POST['id'] ?? null, FILTER_VALIDATE_INT) ?: null;
+    $partnerInput = $_POST['partner_id'] ?? '';
+    $validPartner = crm_client_partner_is_valid($partnerInput, $clientPartnerOptions);
+    $partnerId = $validPartner && $partnerInput !== '' ? (int)$partnerInput : null;
     $fullname = trim((string)($_POST['fullname'] ?? ''));
     $afm = trim((string)($_POST['afm'] ?? ''));
     $category = is_string($_POST['category'] ?? null) ? trim($_POST['category']) : '';
@@ -51,8 +56,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $vat_type = (string)($_POST['vat_type'] ?? '');
     $has_payroll = isset($_POST['has_payroll']) ? 1 : 0;
     $pro = compact('fullname', 'afm', 'category', 'phone', 'email', 'is_active', 'start_date', 'end_date', 'has_vat', 'vat_type', 'has_payroll');
+    $pro['partner_id'] = $partnerId;
 
-    if ($fullname === '' || !in_array($category, crm_client_categories(), true)
+    if (!$validPartner) {
+        $saveError = 'Επιλέξτε έγκυρο συνεργάτη.';
+    } elseif ($fullname === '' || !in_array($category, crm_client_categories(), true)
         || !in_array($vat_type, ['', 'Μηνιαίο', 'Τριμηνιαίο'], true)
         || ($email !== '' && !filter_var($email, FILTER_VALIDATE_EMAIL))) {
         $saveError = 'Συμπληρώστε επωνυμία και ελέγξτε τα στοιχεία.';
@@ -63,17 +71,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $stmt = $mysqli->prepare("UPDATE clients SET name=?, afm=?, category=?, phone=?, email=?,
                     professional_is_active=?, professional_start_date=?, professional_end_date=?,
                     professional_has_vat=?, professional_vat_type=?, professional_has_payroll=?,
-                    has_professional_profile=1 WHERE id=?");
-                $stmt->bind_param('sssssissisii', $fullname, $afm, $category, $phone, $email,
-                    $is_active, $start_date, $end_date, $has_vat, $vat_type, $has_payroll, $id);
+                    has_professional_profile=1, partner_id=? WHERE id=?");
+                $stmt->bind_param('sssssissisiii', $fullname, $afm, $category, $phone, $email,
+                    $is_active, $start_date, $end_date, $has_vat, $vat_type, $has_payroll, $partnerId, $id);
             } else {
                 $stmt = $mysqli->prepare("INSERT INTO clients
                     (name, afm, category, phone, email, has_professional_profile,
                      professional_is_active, professional_start_date, professional_end_date,
-                     professional_has_vat, professional_vat_type, professional_has_payroll)
-                    VALUES (?,?,?,?,?,1,?,?,?,?,?,?)");
-                $stmt->bind_param('sssssissisi', $fullname, $afm, $category, $phone, $email,
-                    $is_active, $start_date, $end_date, $has_vat, $vat_type, $has_payroll);
+                     professional_has_vat, professional_vat_type, professional_has_payroll, partner_id)
+                    VALUES (?,?,?,?,?,1,?,?,?,?,?,?,?)");
+                $stmt->bind_param('sssssissisii', $fullname, $afm, $category, $phone, $email,
+                    $is_active, $start_date, $end_date, $has_vat, $vat_type, $has_payroll, $partnerId);
             }
             $stmt->execute();
             header('Location: active_professionals.php');
@@ -226,6 +234,11 @@ require "includes/header.php";
                     <?php endforeach; ?>
                 </select>
             </div>
+        </div>
+
+        <div class="form-row">
+            <?php $selectedClientPartner = $pro['partner_id'] ?? null; ?>
+            <?php require __DIR__ . '/includes/client_partner_field.php'; ?>
         </div>
 
         <div class="form-row-half">
