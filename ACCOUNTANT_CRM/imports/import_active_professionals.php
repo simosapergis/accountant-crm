@@ -92,7 +92,8 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
                     $spreadsheet = $reader->load($file);
                     $sheet = $spreadsheet->getActiveSheet();
                     // Numbers can retain column dimensions through XFD; never expand the whole sheet.
-                    $headerRow = $sheet->rangeToArray('A1:L1', null, true, true, true)[1];
+                    $lastHeaderColumn = $sheet->getHighestDataColumn(1);
+                    $headerRow = $sheet->rangeToArray("A1:{$lastHeaderColumn}1", null, true, true, true)[1];
 
                     $legacyHeaders = [
                         'A' => 'Κωδικός',
@@ -133,17 +134,36 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
                         }
                     }
 
+                    $partnerHeaders = array_keys(array_filter(
+                        array_slice($headerRow, count($requiredHeaders), null, true),
+                        static fn ($header): bool => trim((string)$header) === 'Συνεργάτης'
+                    ));
+                    if (count($partnerHeaders) > 1) {
+                        $errors[] = 'Η στήλη Συνεργάτης πρέπει να εμφανίζεται μόνο μία φορά.';
+                    }
+                    $partnerColumn = $partnerHeaders[0] ?? null;
+                    $readColumns = array_keys($requiredHeaders);
+                    if ($partnerColumn !== null) {
+                        $readColumns[] = $partnerColumn;
+                    }
+
+                    $partnerLookup = null;
+                    $partnersByName = [];
                     $pendingRows = [];
                     $lastRow = max(array_map(
                         static fn (string $column): int => $sheet->getHighestDataRow($column),
-                        array_keys($requiredHeaders)
+                        $readColumns
                     ));
                     $lastColumn = array_key_last($requiredHeaders);
                     if (empty($errors) && $lastRow >= 2) {
                         foreach ($sheet->rangeToArrayYieldRows(
                             "A2:{$lastColumn}{$lastRow}", null, true, true, true
                         ) as $i => $cells) {
-                            if (!array_filter($cells, static fn ($cell): bool => trim((string)$cell) !== '')) {
+                            $partnerCell = $partnerColumn === null ? null : $partnerColumn . $i;
+                            $partnerName = $partnerCell !== null && $sheet->cellExists($partnerCell)
+                                ? trim($sheet->getCell($partnerCell)->getFormattedValue())
+                                : '';
+                            if ($partnerName === '' && !array_filter($cells, static fn ($cell): bool => trim((string)$cell) !== '')) {
                                 continue;
                             }
                             $value = static function (string $header) use ($cells, $columns): string {
@@ -160,7 +180,23 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
                                 $errors[] = "Γραμμή $i: μη έγκυρη κατηγορία πελάτη.";
                                 continue;
                             }
+                            $partnerId = null;
+                            if ($partnerName !== '') {
+                                if (!isset($partnersByName[$partnerName])) {
+                                    $partnerLookup ??= $mysqli->prepare('SELECT id FROM partners WHERE fullname = ? LIMIT 2');
+                                    $partnerLookup->execute([$partnerName]);
+                                    $partnersByName[$partnerName] = $partnerLookup->get_result()->fetch_all(MYSQLI_ASSOC);
+                                }
+                                $matches = $partnersByName[$partnerName];
+                                if (count($matches) !== 1) {
+                                    $reason = $matches ? 'περισσότεροι από ένας συνεργάτες' : 'δεν βρέθηκε συνεργάτης';
+                                    $errors[] = "Γραμμή $i: $reason για το όνομα «$partnerName».";
+                                    continue;
+                                }
+                                $partnerId = (int)$matches[0]['id'];
+                            }
                             $pendingRows[] = [
+                                'partner_id' => $partnerId,
                                 'fullname' => $fullname,
                                 'afm' => $value('ΑΦΜ'),
                                 'category' => $category,
@@ -183,15 +219,15 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
                                 'INSERT INTO clients ' .
                                 '(name, afm, category, phone, email, has_professional_profile, ' .
                                 'professional_is_active, professional_start_date, professional_end_date, ' .
-                                'professional_has_vat, professional_vat_type, professional_has_payroll) ' .
-                                'VALUES (?,?,?,?,?,1,?,?,?,?,?,?)'
+                                'professional_has_vat, professional_vat_type, professional_has_payroll, partner_id) ' .
+                                'VALUES (?,?,?,?,?,1,?,?,?,?,?,?,?)'
                             );
                             foreach ($pendingRows as $row) {
                                 $stmt->bind_param(
-                                    'sssssissisi',
+                                    'sssssissisii',
                                     $row['fullname'], $row['afm'], $row['category'], $row['phone'], $row['email'],
                                     $row['is_active'], $row['start_date'], $row['end_date'],
-                                    $row['has_vat'], $row['vat_type'], $row['has_payroll']
+                                    $row['has_vat'], $row['vat_type'], $row['has_payroll'], $row['partner_id']
                                 );
                                 $stmt->execute();
                             }
@@ -232,6 +268,7 @@ require dirname(__DIR__) . '/includes/header.php';
 
     <h2>Εισαγωγή Επαγγελματιών και Πελατών</h2>
     <p>Το αρχείο Excel περιλαμβάνει 11 στήλες, από Ονοματεπώνυμο έως Μισθοδοσία, χωρίς Κωδικό. Υποστηρίζονται επίσης τα παλιά αρχεία 12 και 8 στηλών· ο Κωδικός τους αγνοείται. Η εισαγωγή προσθέτει νέες εγγραφές.</p>
+    <p>Προαιρετικά, προσθέστε στήλη «Συνεργάτης» μετά τη Μισθοδοσία. Συμπληρώστε το όνομα όπως εμφανίζεται στους Συνεργάτες ή αφήστε το κελί κενό.</p>
 
     <?php if ($message): ?>
         <div class="card card-green" style="margin-bottom:15px;">

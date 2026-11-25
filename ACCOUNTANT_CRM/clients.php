@@ -1,6 +1,8 @@
 <?php
 require_once __DIR__ . '/includes/auth.php';
 require_once __DIR__ . '/includes/client_categories.php';
+require_once __DIR__ . '/includes/client_partner.php';
+require_once __DIR__ . '/includes/client_sort.php';
 $pageTitle = 'Πελάτες';
 require_once 'includes/db.php';
 require_once 'includes/functions.php';
@@ -9,7 +11,6 @@ require_once 'includes/functions.php';
 $searchInput = $_GET['search'] ?? '';
 $categoryInput = $_GET['category'] ?? '';
 $balanceInput = $_GET['balance'] ?? '';
-$sortInput = $_GET['sort'] ?? '';
 $entityInput = $_GET['entity'] ?? '';
 $activeInput = $_GET['is_active'] ?? '';
 $vatInput = $_GET['vat'] ?? '';
@@ -19,14 +20,33 @@ $search = is_string($searchInput) ? $searchInput : '';
 $category = is_string($categoryInput) ? $categoryInput : '';
 $category = crm_client_category_normalize($category);
 $balanceF = is_string($balanceInput) ? $balanceInput : ''; // positive / zero / all
-$sort = is_string($sortInput) ? $sortInput : '';
+[$sort, $direction] = crm_client_sort($_GET['sort'] ?? '', $_GET['dir'] ?? '');
 $entity = is_string($entityInput) ? $entityInput : '';
 $isActive = is_string($activeInput) ? $activeInput : '';
 $vat = is_string($vatInput) ? $vatInput : '';
 $vatType = is_string($vatTypeInput) ? $vatTypeInput : '';
 $payroll = is_string($payrollInput) ? $payrollInput : '';
 
-$clientCounts = $mysqli->query('SELECT COALESCE(SUM(has_professional_profile=0),0) AS private_count, COALESCE(SUM(has_professional_profile=1),0) AS professional_count, COALESCE(SUM(has_professional_profile=1 AND professional_is_active=1),0) AS active_count, COALESCE(SUM(has_professional_profile=1 AND professional_is_active=0),0) AS inactive_count FROM clients')->fetch_assoc();
+$countStmt = $mysqli->prepare(
+    'SELECT COALESCE(SUM(category = ?), 0) AS private_count,
+            COALESCE(SUM(category IN (?, ?)), 0) AS professional_count,
+            COALESCE(SUM(has_professional_profile = 1 AND professional_is_active = 1), 0) AS active_count,
+            COALESCE(SUM(has_professional_profile = 1 AND professional_is_active = 0), 0) AS inactive_count
+     FROM clients'
+);
+$countStmt->execute([CRM_CLIENT_PRIVATE_CATEGORY, ...CRM_CLIENT_PROFESSIONAL_CATEGORIES]);
+$clientCounts = $countStmt->get_result()->fetch_assoc();
+
+$summaryCards = [
+    ['Σύνολο Ιδιωτών', 'private_count', '#0d6efd', ['category' => CRM_CLIENT_PRIVATE_CATEGORY]],
+    ['Σύνολο Επαγγελματιών', 'professional_count', '#28a745', ['category' => CRM_CLIENT_PROFESSIONAL_FILTER]],
+    ['Ενεργοί', 'active_count', '#198754', ['is_active' => '1']],
+    ['Ανενεργοί', 'inactive_count', '#dc3545', ['is_active' => '0']],
+];
+
+$partnerInput = $_GET['partner_id'] ?? '';
+$partnerId = is_string($partnerInput) && ctype_digit($partnerInput) ? (int)$partnerInput : 0;
+$showPartnerBalanceTotal = $partnerId > 0 || $partnerInput === 'none';
 
 $conditions = [];
 $params = [];
@@ -37,10 +57,13 @@ if ($search !== '') {
     for ($i = 0; $i < 4; $i++) $params[] = $searchPattern;
 }
 
-if ($category !== '') {
-    $conditions[] = 'c.category = ?';
-    $params[] = $category;
+if ($partnerId > 0) {
+    $conditions[] = 'c.partner_id = ?';
+    $params[] = $partnerId;
+} elseif ($partnerInput === 'none') {
+    $conditions[] = 'c.partner_id IS NULL';
 }
+crm_add_client_category_filter($category, $conditions, $params);
 if ($entity === 'private') {
     $conditions[] = 'c.has_professional_profile = 0';
 } elseif ($entity === 'professional') {
@@ -59,6 +82,7 @@ if ($payroll === 'yes' || $payroll === 'no') { $conditions[] = 'c.professional_h
 $where = $conditions ? ' WHERE ' . implode(' AND ', $conditions) : '';
 $sql = "
     SELECT c.*,
+           (SELECT fullname FROM partners WHERE id = c.partner_id) AS partner_name,
            COALESCE(SUM(t.fee),0) AS total_fees,
            COALESCE(SUM(t.collected),0) AS total_collected,
            COUNT(t.id) AS task_count
@@ -68,14 +92,7 @@ $sql = "
     GROUP BY c.id
 ";
 
-/* Ταξινόμηση */
-$orderBy = match ($sort) {
-    'balance' => ' ORDER BY (COALESCE(SUM(t.fee),0) - COALESCE(SUM(t.collected),0)) DESC',
-    'tasks' => ' ORDER BY COUNT(t.id) DESC',
-    default => ' ORDER BY c.name ASC',
-};
-
-$sql .= $orderBy;
+$sql .= crm_client_order_by($sort, $direction);
 
 $stmt = $mysqli->prepare($sql);
 $stmt->execute($params);
@@ -83,6 +100,7 @@ $res = $stmt->get_result();
 
 /* Φιλτράρισμα υπολοίπου σε PHP, για απλότητα */
 $clients = [];
+$filteredBalanceCents = 0;
 while ($c = $res->fetch_assoc()) {
     $c['balance'] = $c['total_fees'] - $c['total_collected'];
 
@@ -95,7 +113,26 @@ while ($c = $res->fetch_assoc()) {
     // all -> όλα
 
     $clients[] = $c;
+    if ($showPartnerBalanceTotal) {
+        $filteredBalanceCents += (int)round($c['balance'] * 100);
+    }
 }
+
+$sortableHeaders = [
+    'name' => 'Επωνυμία',
+    'afm' => 'ΑΦΜ',
+    'category' => 'Κατηγορία',
+    'phone' => 'Τηλέφωνο',
+    'email' => 'Email',
+    'partner' => 'Συνεργάτης',
+    'active' => 'Ενεργός',
+    'start_date' => 'Έναρξη',
+    'end_date' => 'Διακοπή',
+    'payroll' => 'Μισθοδοσία',
+    'fees' => 'Αμοιβές',
+    'collected' => 'Εισπράξεις',
+    'balance' => 'Υπόλοιπο',
+];
 
 require 'includes/header.php';
 ?>
@@ -111,6 +148,33 @@ require 'includes/header.php';
         max-width: none;
         padding: 0;
     }
+}
+.clients-page .client-summary {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
+    margin: 16px 0;
+}
+.clients-page .client-summary-card {
+    flex: 1;
+    min-width: 0;
+    padding: 14px;
+    border-radius: 10px;
+    color: #fff;
+    text-align: center;
+    text-decoration: none;
+    overflow-wrap: anywhere;
+}
+.clients-page .client-summary-card:hover { filter: brightness(.92); }
+.clients-page .client-summary-card:focus-visible {
+    outline: 3px solid #005fcc;
+    outline-offset: 3px;
+}
+.clients-page .client-summary-count {
+    display: block;
+    margin-top: 4px;
+    font-size: 26px;
+    font-weight: 700;
 }
 .clients-page .clients-actions {
     display: flex;
@@ -165,6 +229,21 @@ require 'includes/header.php';
         align-items: center;
     }
 }
+.clients-page .client-balance-total {
+    display: none;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    align-items: baseline;
+    gap: 4px 12px;
+    margin: 28px 0 20px;
+    padding: 12px 0;
+    border-top: 2px solid #64748b;
+    color: #0f172a;
+    font-size: 20px;
+}
+.clients-page .client-balance-total strong {
+    white-space: nowrap;
+}
 .clients-page .desktop-table table {
     table-layout: fixed;
     width: 100%;
@@ -172,8 +251,8 @@ require 'includes/header.php';
 }
 .clients-page .desktop-table th,
 .clients-page .desktop-table td {
-    width: calc(100% / 13);
-    max-width: calc(100% / 13);
+    width: calc(100% / 14);
+    max-width: calc(100% / 14);
     white-space: normal;
     overflow-wrap: break-word;
     padding-left: 5px;
@@ -183,11 +262,73 @@ require 'includes/header.php';
     white-space: nowrap;
     overflow-wrap: normal;
 }
+.clients-page .table-sort-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    max-width: 100%;
+    font-size: 12px;
+    white-space: normal;
+}
+.clients-page .table-sort-label {
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+.clients-page .table-sort-arrow {
+    flex: none;
+}
+.clients-page .desktop-table .client-balance-spacer td {
+    height: 8px;
+    padding: 0;
+    border: 0;
+}
+.clients-page .desktop-table .client-balance-footer tr:last-child > * {
+    padding-top: 12px;
+    border-top: 2px solid #64748b;
+    border-bottom: 0;
+    width: auto;
+    max-width: none;
+    color: #0f172a;
+    font-size: 20px;
+    white-space: nowrap;
+}
+.clients-page .desktop-table .client-balance-footer th {
+    padding-right: 12px;
+    text-align: right;
+}
 .clients-page .filters-row input,
 .clients-page .filters-row select,
 .clients-page .filters-row button {
     width: 100%;
     min-width: 0;
+}
+.clients-page .client-filter-actions {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 8px;
+    width: 100%;
+    min-width: 0;
+}
+.clients-page .client-filter-actions button {
+    min-width: 44px;
+}
+.clients-page .clear-client-filters {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    box-sizing: border-box;
+    border: 1px solid #d5d9df;
+    background: #fff;
+    color: #334155;
+    padding-inline: 4px;
+    text-align: center;
+    text-decoration: none;
+}
+.clients-page .clear-client-filters:hover { background: #f1f5f9; }
+.clients-page .clear-client-filters:focus-visible {
+    outline: 3px solid #005fcc;
+    outline-offset: 2px;
 }
 @media (max-width: 768px) {
     .desktop-table { display:none; }
@@ -280,6 +421,9 @@ require 'includes/header.php';
 .clients-page .mobile-card-actions { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-top: 4px; }
 .clients-page .mobile-card-actions form { min-width: 0; margin: 0; }
 .clients-page .mobile-card-actions .btn { width: 100%; min-width: 0; min-height: 44px; height: 100%; display: inline-flex; align-items: center; justify-content: center; padding: 8px 4px; font-size: 14px; white-space: normal; overflow-wrap: anywhere; }
+@media (max-width: 1299.98px) {
+    .clients-page .client-balance-total { display: flex; }
+}
 @media (max-width: 768px) {
     .clients-page .mobile-cards { display: grid; gap: 16px; }
 }
@@ -300,15 +444,23 @@ require 'includes/header.php';
         <a href="client_form.php" class="new-task-btn">+ Νέος Πελάτης</a>
     </div>
 
-    <div class="stats-grid" style="display:flex;flex-wrap:wrap;gap:12px;margin:16px 0">
-        <div style="flex:1;padding:14px;border-radius:10px;color:white;text-align:center;background:#0d6efd"><strong>Σύνολο Ιδιωτών</strong><div style="font-size:26px;font-weight:700;margin-top:4px"><?= (int)$clientCounts['private_count'] ?></div></div>
-        <div style="flex:1;padding:14px;border-radius:10px;color:white;text-align:center;background:#28a745"><strong>Σύνολο Επαγγελματιών</strong><div style="font-size:26px;font-weight:700;margin-top:4px"><?= (int)$clientCounts['professional_count'] ?></div></div>
-        <div style="flex:1;padding:14px;border-radius:10px;color:white;text-align:center;background:#198754"><strong>Ενεργοί</strong><div style="font-size:26px;font-weight:700;margin-top:4px"><?= (int)$clientCounts['active_count'] ?></div></div>
-        <div style="flex:1;padding:14px;border-radius:10px;color:white;text-align:center;background:#dc3545"><strong>Ανενεργοί</strong><div style="font-size:26px;font-weight:700;margin-top:4px"><?= (int)$clientCounts['inactive_count'] ?></div></div>
+    <div class="stats-grid client-summary">
+        <?php foreach ($summaryCards as [$label, $countKey, $color, $filters]): ?>
+            <a class="client-summary-card"
+               href="?<?= htmlspecialchars(http_build_query($filters), ENT_QUOTES, 'UTF-8') ?>"
+               style="background:<?= $color ?>">
+                <strong><?= $label ?></strong>
+                <span class="client-summary-count"><?= (int)$clientCounts[$countKey] ?></span>
+            </a>
+        <?php endforeach; ?>
     </div>
 
     <!-- ΦΙΛΤΡΑ ΠΕΛΑΤΩΝ ΚΑΙ ΕΠΑΓΓΕΛΜΑΤΙΩΝ -->
     <form method="get">
+    <?php if (isset($_GET['sort'])): ?>
+        <input type="hidden" name="sort" value="<?= htmlspecialchars($sort) ?>">
+        <input type="hidden" name="dir" value="<?= $direction ?>">
+    <?php endif; ?>
     <div class="filters-container">
         <div class="filters-row">
 
@@ -320,8 +472,19 @@ require 'includes/header.php';
                 <?php foreach (crm_client_categories() as $categoryOption): ?>
                     <option value="<?= htmlspecialchars($categoryOption, ENT_QUOTES, 'UTF-8') ?>" <?= ($category) === $categoryOption ? 'selected' : '' ?>><?= htmlspecialchars($categoryOption, ENT_QUOTES, 'UTF-8') ?></option>
                 <?php endforeach; ?>
+                <option value="<?= CRM_CLIENT_PROFESSIONAL_FILTER ?>" <?= $category === CRM_CLIENT_PROFESSIONAL_FILTER ? 'selected' : '' ?>>Επαγγελματίες</option>
             </select>
 
+
+            <select name="partner_id">
+                <option value="">Συνεργάτης</option>
+                <option value="none" <?= $partnerInput === 'none' ? 'selected' : '' ?>>Χωρίς συνεργάτη</option>
+                <?php foreach (crm_client_partner_options($mysqli) as $partnerIdOption => $partnerName): ?>
+                    <option value="<?= (int)$partnerIdOption ?>" <?= $partnerId === (int)$partnerIdOption ? 'selected' : '' ?>>
+                        <?= htmlspecialchars($partnerName, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?>
+                    </option>
+                <?php endforeach; ?>
+            </select>
 
             <select name="is_active"><option value="">Κατάσταση πελάτη</option><option value="1" <?= $isActive==='1' ? 'selected' : '' ?>>Ενεργός</option><option value="0" <?= $isActive==='0' ? 'selected' : '' ?>>Ανενεργός</option></select>
             <select name="vat"><option value="">ΦΠΑ</option><option value="yes" <?= $vat==='yes' ? 'selected' : '' ?>>Με ΦΠΑ</option><option value="no" <?= $vat==='no' ? 'selected' : '' ?>>Χωρίς ΦΠΑ</option></select>
@@ -335,14 +498,10 @@ require 'includes/header.php';
                 <option value="all"      <?= $balanceF==='all'      ? 'selected' : '' ?>>Όλοι</option>
             </select>
 
-            <select name="sort">
-                <option value="">Ταξινόμηση</option>
-                <option value="name"    <?= $sort==='name'    ? 'selected' : '' ?>>A–Ω</option>
-                <option value="balance" <?= $sort==='balance' ? 'selected' : '' ?>>Υπόλοιπο</option>
-                <option value="tasks"   <?= $sort==='tasks'   ? 'selected' : '' ?>>Αριθμός εργασιών</option>
-            </select>
-
-            <button class="filter-btn" type="submit">🔍</button>
+            <div class="client-filter-actions">
+                <a class="filter-btn clear-client-filters" href="clients.php">Καθαρισμός φίλτρων</a>
+                <button class="filter-btn" type="submit" aria-label="Αναζήτηση">🔍</button>
+            </div>
         </div>
     </div>
     </form>
@@ -352,16 +511,8 @@ require 'includes/header.php';
         <table>
             <thead>
                 <tr>
-                    <th>Επωνυμία</th>
-                    <th>ΑΦΜ</th>
-                    <th>Κατηγορία</th>
-                    <th>Τηλέφωνο</th>
-                    <th>Email</th>
-                    <th>Ενεργός</th><th>Έναρξη</th><th>Διακοπή</th><th>Μισθοδοσία</th>
-                    <th>Αμοιβές</th>
-                    <th>Εισπράξεις</th>
-                    <th>Υπόλοιπο</th>
-                    <th>Ενέργειες</th>
+                    <?php require __DIR__ . '/includes/sortable_table_headers.php'; ?>
+                    <th scope="col">Ενέργειες</th>
                 </tr>
             </thead>
             <tbody>
@@ -372,6 +523,7 @@ require 'includes/header.php';
                     <td><?= htmlspecialchars((string)($c['category'] ?? ''), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?></td>
                     <td><?= htmlspecialchars((string)($c['phone'] ?? ''), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?></td>
                     <td><?= htmlspecialchars((string)($c['email'] ?? ''), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?></td>
+                    <td><?= htmlspecialchars($c['partner_name'] ?? '', ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?></td>
                     <td><?= !empty($c['has_professional_profile']) ? (!empty($c['professional_is_active']) ? 'Ναι' : 'Όχι') : '—' ?></td>
                     <td><?= htmlspecialchars(greekDateFromDb($c['professional_start_date'] ?? ''), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?></td><td><?= htmlspecialchars(greekDateFromDb($c['professional_end_date'] ?? ''), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?></td>
                     <td><?= !empty($c['has_professional_profile']) ? (!empty($c['professional_has_payroll']) ? 'Ναι' : 'Όχι') : '—' ?></td>
@@ -391,6 +543,15 @@ require 'includes/header.php';
                 </tr>
             <?php endforeach; ?>
             </tbody>
+            <?php if ($showPartnerBalanceTotal): ?>
+                <tfoot class="client-balance-footer">
+                    <tr class="client-balance-spacer" aria-hidden="true"><td colspan="14"></td></tr>
+                    <tr>
+                        <th scope="row" colspan="12">Σύνολο υπολοίπου</th>
+                        <td colspan="2"><strong><?= formatMoney($filteredBalanceCents / 100) ?></strong></td>
+                    </tr>
+                </tfoot>
+            <?php endif; ?>
         </table>
     </div>
 
@@ -424,6 +585,13 @@ require 'includes/header.php';
                 </div>
                 <?php endif; ?>
 
+                <?php if ($c['partner_name'] !== null): ?>
+                <div class="mobile-card-row">
+                    <span class="mobile-card-label">Συνεργάτης</span>
+                    <span><?= htmlspecialchars($c['partner_name'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?></span>
+                </div>
+                <?php endif; ?>
+
                 <?php if (!empty($c['has_professional_profile'])): ?>
                 <div class="mobile-card-row"><span class="mobile-card-label">Κατάσταση:</span><strong><?= !empty($c['professional_is_active']) ? 'Ενεργός' : 'Ανενεργός' ?></strong></div>
                 <div class="mobile-card-row"><span class="mobile-card-label">Έναρξη:</span><span><?= htmlspecialchars(greekDateFromDb($c['professional_start_date'] ?? ''), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?></span></div>
@@ -448,6 +616,13 @@ require 'includes/header.php';
             </div>
         <?php endforeach; ?>
     </div>
+
+    <?php if ($showPartnerBalanceTotal): ?>
+        <div class="client-balance-total">
+            <span>Σύνολο υπολοίπου</span>
+            <strong><?= formatMoney($filteredBalanceCents / 100) ?></strong>
+        </div>
+    <?php endif; ?>
 
 </div>
 

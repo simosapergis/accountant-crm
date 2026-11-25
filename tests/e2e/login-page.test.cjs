@@ -65,7 +65,7 @@ async function runCheck(name, check) {
       await context.close();
     }));
     checks.push(await runCheck('AT-57 dashboard pending-settlement card opens clients with positive balances', async () => {
-      const context = await browser.newContext({ ignoreHTTPSErrors: true });
+      const context = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width: 1440, height: 900 } });
       const page = await context.newPage();
       await page.goto(`${baseUrl}/login.php`);
       await page.locator('input[name="username"]').fill('w01-fake-user');
@@ -78,10 +78,86 @@ async function runCheck(name, check) {
 
       assert.equal(page.url(), `${baseUrl}/clients.php?balance=positive&sort=balance`);
       assert.equal(await page.locator('select[name="balance"]').inputValue(), 'positive');
-      assert.equal(await page.locator('select[name="sort"]').inputValue(), 'balance');
+      const balanceHeader = page.locator('.desktop-table thead th').filter({ hasText: 'Υπόλοιπο' });
+      assert.equal(await balanceHeader.getAttribute('aria-sort'), 'descending');
       assert.equal(await page.locator('.desktop-table tbody tr').filter({ hasText: 'W01 Fixture Client' }).count(), 1);
       assert.equal(await page.locator('.desktop-table tbody tr').filter({ hasText: 'W02 XSS' }).count(), 0);
       await context.close();
+    }));
+    checks.push(await runCheck('client headers sort filtered rows in both directions without resizing columns', async () => {
+      const context = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width: 1440, height: 900 } });
+      try {
+        const page = await context.newPage();
+        await page.goto(`${baseUrl}/login.php`);
+        await page.locator('input[name="username"]').fill('w01-fake-user');
+        await page.locator('input[name="password"]').fill('W01-Fictional-Password-2026');
+        await Promise.all([page.waitForNavigation(), page.locator('button').click()]);
+
+        const search = 'W01 Summary';
+        const response = await page.goto(`${baseUrl}/clients.php?entity=professional&search=${encodeURIComponent(search)}`);
+        assert.equal(response.status(), 200);
+        assert.equal(await page.locator('select[name="sort"]').count(), 0, 'sorting should use the column headers');
+
+        const headers = page.locator('.desktop-table thead th');
+        assert.equal(await headers.locator('a, button').count(), 13, 'each data column should offer sorting');
+        assert.equal(await headers.filter({ hasText: 'Ενέργειες' }).locator('a, button').count(), 0);
+
+        const widths = () => headers.evaluateAll((cells) => cells.map((cell) => cell.getBoundingClientRect().width));
+        const initialWidths = await widths();
+        const startHeader = headers.filter({ hasText: 'Έναρξη' });
+        const names = page.locator('.desktop-table tbody td:first-child');
+        const active = 'W01 Summary Active Sole Proprietor';
+        const inactive = 'W01 Summary Inactive Company';
+        assert.deepEqual(await names.allTextContents(), [active, inactive]);
+
+        for (const [direction, expected] of [['ascending', [inactive, active]], ['descending', [active, inactive]]]) {
+          await Promise.all([page.waitForNavigation(), startHeader.locator('a, button').click()]);
+          assert.equal(await startHeader.getAttribute('aria-sort'), direction);
+          assert.equal(await page.locator('input[name="search"]').inputValue(), search);
+          assert.deepEqual(await names.allTextContents(), expected);
+          assert.deepEqual(await widths(), initialWidths);
+        }
+      } finally {
+        await context.close();
+      }
+    }));
+    checks.push(await runCheck('customer summary cards show matching private, business, active and inactive clients', async () => {
+      const context = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width: 1440, height: 900 } });
+      try {
+        const page = await context.newPage();
+        await page.goto(`${baseUrl}/login.php`);
+        await page.locator('input[name="username"]').fill('w01-fake-user');
+        await page.locator('input[name="password"]').fill('W01-Fictional-Password-2026');
+        await Promise.all([page.waitForNavigation(), page.locator('button').click()]);
+
+        const response = await page.goto(`${baseUrl}/clients.php?balance=positive`);
+        assert.equal(response.status(), 200);
+        const rows = page.locator('.desktop-table tbody tr');
+        const privateClient = 'W01 Fixture Client';
+        const soleProprietor = 'W01 Summary Active Sole Proprietor';
+        const inactiveCompany = 'W01 Summary Inactive Company';
+        const companyWithoutProfile = 'W01 Summary Company Without Profile';
+        const fixtures = [privateClient, soleProprietor, inactiveCompany, companyWithoutProfile];
+        const filters = [
+          ['Σύνολο Επαγγελματιών', [soleProprietor, inactiveCompany, companyWithoutProfile]],
+          ['Ενεργοί', [soleProprietor]],
+          ['Ανενεργοί', [inactiveCompany]],
+          ['Σύνολο Ιδιωτών', [privateClient]],
+        ];
+
+        for (const [label, expected] of filters) {
+          const card = page.getByRole('link', { name: new RegExp(`^${label}\\s+\\d+$`) });
+          assert.equal(await card.count(), 1, `${label} should be an actionable summary card`);
+          const displayedCount = Number((await card.innerText()).match(/\d+$/)[0]);
+          await Promise.all([page.waitForNavigation(), card.click()]);
+
+          assert.equal(await rows.count(), displayedCount, `${label} should show its full group`);
+          const names = await rows.locator('td:first-child').allTextContents();
+          assert.deepEqual(fixtures.filter((name) => names.includes(name)), expected, label);
+        }
+      } finally {
+        await context.close();
+      }
     }));
     checks.push(await runCheck('client autocomplete renders hostile names as text', async () => {
       const context = await browser.newContext({ ignoreHTTPSErrors: true });
@@ -273,7 +349,7 @@ async function runCheck(name, check) {
       assert.equal(await page.locator('.catalog-mobile-list').isVisible(), false);
       await context.close();
     }));
-    checks.push(await runCheck('recurring tasks use cards on small screens and a table on desktop', async () => {
+    checks.push(await runCheck('recurring tasks use cards on small screens and sortable table headers on desktop', async () => {
       const context = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width: 390, height: 844 } });
       const page = await context.newPage();
       await page.goto(`${baseUrl}/login.php`);
@@ -297,7 +373,32 @@ async function runCheck(name, check) {
       await page.setViewportSize({ width: 1024, height: 768 });
       assert.equal(await page.locator('.recurring-table-wrapper').isVisible(), true);
       assert.equal(await page.locator('.recurring-mobile-list').isVisible(), false);
-      assert.ok(await page.locator('.recurring-table').getByText('W01 Mobile Recurring Filing', { exact: true }).isVisible());
+      const table = page.locator('.recurring-table');
+      const higherFeeTitle = 'W01 Mobile Recurring Filing';
+      const lowerFeeTitle = 'W01 Mobile Recurring Fee Check';
+      for (const title of [higherFeeTitle, lowerFeeTitle]) {
+        assert.ok(await table.getByText(title, { exact: true }).isVisible(), 'seed both recurring task browser fixtures');
+      }
+
+      const headers = table.locator('thead th');
+      assert.equal(await headers.locator('a, button').count(), 7, 'the seven data columns should support sorting');
+      assert.equal(await headers.filter({ hasText: 'Ρυθμίσεις' }).locator('a, button').count(), 0);
+      const feeHeader = headers.filter({ hasText: 'Αμοιβή' });
+      const widths = async () => {
+        await page.evaluate(async () => { await document.fonts.ready; });
+        return headers.evaluateAll((cells) => cells.map((cell) => cell.getBoundingClientRect().width));
+      };
+      const initialWidths = await widths();
+      for (const [direction, expected] of [
+        ['ascending', [lowerFeeTitle, higherFeeTitle]],
+        ['descending', [higherFeeTitle, lowerFeeTitle]],
+      ]) {
+        await Promise.all([page.waitForNavigation(), feeHeader.locator('a, button').click()]);
+        const titles = await table.locator('tbody td:nth-child(2)').allTextContents();
+        assert.deepEqual(titles.filter((title) => expected.includes(title)), expected);
+        assert.equal(await feeHeader.getAttribute('aria-sort'), direction);
+        assert.deepEqual(await widths(), initialWidths);
+      }
       await context.close();
     }));
     checks.push(await runCheck('AT-49 forms, catalogs, task cards, and recurrence settings fit the requested viewport matrix and keyboard focus remains visible', async () => {

@@ -1,5 +1,33 @@
 # ElMiCo CRM - Κατάσταση υλοποίησης
 
+### CLT-11 / AT-70 Συνεργάτης πελάτη - 23 Νοεμβρίου 2026
+
+Η υλοποίηση βρίσκεται στο branch `partner_changes`, με βάση το commit `49365b8` και αλλαγές στο working tree.
+Οι φόρμες πελάτη και επαγγελματία αποθηκεύουν προαιρετική σύνδεση σε υπάρχοντα συνεργάτη και η λίστα πελατών την εμφανίζει.
+Η επιλογή πελάτη σε νέα εργασία προτείνει τον συνεργάτη του και ο χρήστης μπορεί να διατηρήσει, να αλλάξει ή να καθαρίσει την επιλογή.
+Οι αναθέσεις υπαρχουσών εργασιών και κανόνων επανάληψης διατηρούνται.
+Η εισαγωγή Excel δέχεται τη στήλη «Συνεργάτης» μετά τη «Μισθοδοσία», ελέγχει τα ονόματα και αφήνει κενές τις αναθέσεις σε παλιά αρχεία ή κελιά χωρίς τιμή.
+Οι δύο εξαγωγές Excel περιλαμβάνουν το όνομα του συνεργάτη.
+Η αρχική σύνταξη του ALTER απορρίφθηκε από τη MariaDB 10.11 και διορθώθηκε πριν εφαρμοστεί το migration `20261123_001_client_partner` στην επιβεβαιωμένη τοπική βάση.
+Ο έλεγχος σύνταξης PHP και το `git -c core.whitespace=cr-at-eol diff --check` πέρασαν.
+Το `python3 /tmp/crm-import-test-20261120/smoke.py` επιβεβαίωσε σύνδεση διαχειριστή και απόκριση των σελίδων πελατών, νέου πελάτη, νέας εργασίας και εισαγωγής κάτω από `/crm/`.
+Το `sh /tmp/crm-partner-tdd/verify.sh` εκτέλεσε ελέγχους σε απομονωμένη MariaDB με PHP 8.3 και πλασματικά δεδομένα.
+Ο προηγούμενος importer επέστρεψε HTTP 200 αντί για 400 στο αρχείο με άγνωστο συνεργάτη (RED).
+Ο runner εφάρμοσε το migration στην απομονωμένη βάση και η επανάληψη εμφάνισε ενημερωμένο schema.
+Η εστιασμένη εκτέλεση `tests/vendor/bin/phpunit -c tests/phpunit.xml --filter 'ClientImportWithoutCodeTest|ClientCategoryMigrationTest|ClientCategoriesTest|GreekDateDisplayTest'` πέρασε 19 δοκιμές και 167 assertions, περιλαμβάνοντας τον έλεγχο των 184 πελατών με όριο 128 MB.
+Το `node /tmp/crm-partner-tdd/browser.cjs` πέρασε στον Chrome με την ίδια απομονωμένη βάση.
+Επιβεβαίωσε αποθήκευση πελάτη, εμφάνιση συνεργάτη στη λίστα, προεπιλογή, αλλαγή και καθαρισμό στη νέα εργασία, διατήρηση παλιών αναθέσεων και κανόνα/έκδοσης επανάληψης καθώς και τις δύο πραγματικές λήψεις Excel.
+Δεν έγινε εκτέλεση της πλήρους σουίτας ή έλεγχος στο hosting.
+Το φίλτρο «Συνεργάτης» προστέθηκε στη φόρμα πελατών της αρχικής, οδηγεί στη φιλτραρισμένη λίστα και υποστηρίζει και πελάτες χωρίς συνεργάτη. Το φίλτρο περνά στις εξαγωγές Excel και PDF. Ο browser έλεγχος αυτής της επέκτασης εκκρεμεί.
+Το Excel export της «Ανάλυσης Συνεργατών» παράγει πλέον πραγματικό XLSX αντί για HTML με κατάληξη XLS.
+Το PDF export αποδίδεται από Dompdf και αποστέλλεται ως συνημμένο για λήψη.
+Αντίστοιχα, τα exports των «Φίλτρων Εργασιών» παράγουν πραγματικό XLSX και συνημμένο PDF με DejaVu Sans.
+Το εστιασμένο test `W02ExportSqlTest::testPartnerAnalysisExportsUseTheSelectedNumericPartnerId` πέρασε με 6 assertions, επιβεβαιώνοντας signature και headers των δύο αρχείων.
+Οι στοχευμένοι έλεγχοι `W02ExportSqlTest::testTaskExportsTreatSqlLikeSearchAsFilterData` και `W05TaskPaymentsTest::testSnapshotIsRenderedInTaskListAndTaskExports` πέρασαν με 9 και 23 assertions, ελέγχοντας XLSX/PDF signatures, Content-Disposition, ελληνικό τίτλο PDF και το μέσο είσπραξης στα δύο exports.
+
+Για εγκατάσταση της αλλαγής απαιτείται εκτέλεση του `php bin/migrate.php` από τον φάκελο του CRM με τη ρύθμιση της αντίστοιχης βάσης.
+
+
 ### Client filter release follow-up - 22 November 2026
 
 The user requested committing the filter simplification and preparing a new deployment ZIP, with the category label left as «Κατηγορία».
@@ -119,6 +147,16 @@ The browser creation left one clearly identified fictional company in the local 
 PHP syntax and whitespace checks pass.
 AT-65/66 have focused helper, database and browser coverage; invalid form POST behavior and full legacy/new XLSX import atomic rejection/export roundtrips for AT-67 have not been exercised for this update.
 Pre-prod has not been accessed or migrated, and earlier deployment ZIPs do not contain these changes.
+
+### CLT-06 / AT-63: customer summary filters - 25 November 2026
+
+Starting HEAD `7e260de`.
+The four summary cards link to their respective category or professional-status filters, and each count uses the same criteria as its link.
+The professional category filter includes both `Ατομική Επιχείρηση` and `Εταιρεία` on the list and in Excel and PDF exports.
+`tests/vendor/bin/phpunit -c tests/phpunit.xml tests/unit/ClientCategoriesTest.php` passed with 3 tests and 20 assertions.
+PHP lint and the CRLF-aware Git whitespace check passed.
+The browser regression was added to `tests/e2e/login-page.test.cjs` and passed `node --check`.
+Starting the isolated MariaDB server required sandbox approval, which was declined, so the browser regression and export behavior remain `NOT_RUN`.
 
 ### CLT-05..08: ενιαία οθόνη πελατών - 20 Νοεμβρίου 2026
 

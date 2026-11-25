@@ -1,4 +1,5 @@
 <?php
+ob_start();
 require_once dirname(__DIR__) . '/includes/auth.php';
 require_once dirname(__DIR__) . '/includes/export_filters.php';
 require_once dirname(__DIR__) . '/includes/db.php';
@@ -41,7 +42,7 @@ $total_collected = 0;
     <title>Ανάλυση Συνεργάτη - <?= htmlspecialchars($partner_name) ?></title>
     <style>
         body {
-            font-family: Arial, sans-serif;
+            font-family: DejaVu Sans, sans-serif;
             font-size: 12px;
             margin: 20px;
         }
@@ -119,9 +120,17 @@ $total_collected = 0;
     </tfoot>
 </table>
 
-<p class="note">
-    Για αποθήκευση σε PDF: <strong>Αρχείο → Εκτύπωση → Προορισμός: Αποθήκευση ως PDF</strong>.
-</p>
+
 
 </body>
 </html>
+<?php
+$html = ob_get_clean();
+require_once dirname(__DIR__) . '/vendor/autoload.php';
+
+$dompdf = new \Dompdf\Dompdf(['defaultFont' => 'DejaVu Sans']);
+$dompdf->setPaper('A4', 'landscape');
+$dompdf->loadHtml($html, 'UTF-8');
+$dompdf->render();
+$dompdf->stream('analysis_partners_' . date('Ymd_His') . '.pdf', ['Attachment' => true]);
+exit;

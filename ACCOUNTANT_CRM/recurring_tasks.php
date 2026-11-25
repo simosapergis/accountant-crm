@@ -4,11 +4,39 @@ require_once __DIR__ . '/includes/db.php';
 require_once __DIR__ . '/includes/functions.php';
 
 $pageTitle = 'Επαναλαμβανόμενες εργασίες';
+$sortableHeaders = [
+    'client' => 'Πελάτης',
+    'title' => 'Τίτλος',
+    'day' => 'Ημέρα',
+    'start_month' => 'Έναρξη',
+    'fee' => 'Αμοιβή',
+    'state' => 'Κατάσταση',
+    'tasks' => 'Εργασίες',
+];
+$sortExpressions = [
+    'client' => 'c.name',
+    'title' => 'r.title',
+    'day' => 'r.day_of_month',
+    'start_month' => 'r.start_month',
+    'fee' => 'r.fee',
+    'state' => 'r.state',
+    'tasks' => 'occurrence_count',
+];
+
+$sort = $_GET['sort'] ?? '';
+$sort = is_string($sort) && isset($sortExpressions[$sort]) ? $sort : '';
+$direction = ($_GET['dir'] ?? '') === 'desc' ? 'desc' : 'asc';
+$orderBy = "(r.state='active') DESC, r.id DESC";
+if ($sort !== '') {
+    $sqlDirection = $direction === 'desc' ? 'DESC' : 'ASC';
+    $orderBy = "$sortExpressions[$sort] $sqlDirection, r.id DESC";
+}
+
 $result = $mysqli->query(
     'SELECT r.*, c.name AS client_name, p.fullname AS partner_name, ' .
     '(SELECT COUNT(*) FROM recurrence_occurrences o WHERE o.rule_id=r.id) AS occurrence_count ' .
     'FROM recurring_task_rules r JOIN clients c ON c.id=r.client_id LEFT JOIN partners p ON p.id=r.partner_id ' .
-    'ORDER BY (r.state=\'active\') DESC, r.id DESC'
+    "ORDER BY $orderBy"
 );
 require __DIR__ . '/includes/header.php';
 ?>
@@ -45,7 +73,12 @@ require __DIR__ . '/includes/header.php';
     </section>
     <?php $result->data_seek(0); ?>
     <div class="table-wrapper recurring-table-wrapper"><table class="recurring-table">
-        <thead><tr><th>Πελάτης</th><th>Τίτλος</th><th>Ημέρα</th><th>Έναρξη</th><th>Αμοιβή</th><th>Κατάσταση</th><th>Εργασίες</th><th>Ρυθμίσεις</th></tr></thead>
+        <thead>
+            <tr>
+                <?php require __DIR__ . '/includes/sortable_table_headers.php'; ?>
+                <th scope="col">Ρυθμίσεις</th>
+            </tr>
+        </thead>
         <tbody>
         <?php while ($rule = $result->fetch_assoc()): ?>
             <tr>

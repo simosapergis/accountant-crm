@@ -233,6 +233,20 @@ th, td {
     text-align: left;
 }
 
+.table-sort-link {
+    color: inherit;
+    text-decoration: none;
+}
+.table-sort-link:hover .table-sort-label {
+    text-decoration: underline;
+}
+.table-sort-arrow {
+    color: #475569;
+}
+th[aria-sort] .table-sort-arrow {
+    color: #0056b3;
+}
+
 tbody tr:hover {
     background: #f8f9fa;
 }
@@ -1416,6 +1430,21 @@ select[size="1"] {
 .catalog-status-inactive { background: #e2e8f0; color: #475569; }
 .catalog-mobile-card .btn { display: flex; align-items: center; justify-content: center; min-height: 44px; }
 .catalog-mobile-empty { padding: 22px 18px; border: 1px dashed #cbd5e1; border-radius: 14px; background: #fff; color: #64748b; text-align: center; line-height: 1.5; }
+
+.recurring-table .table-sort-link {
+    position: relative;
+}
+/* Keep the arrow beside the label without adding to the header's width. */
+.recurring-table .table-sort-arrow {
+    position: absolute;
+    inset-inline-start: 100%;
+    margin-inline-start: 1px;
+    top: 50%;
+    transform: translateY(-50%);
+    width: 7px;
+    font-size: 11px;
+    text-align: center;
+}
 
 .recurring-mobile-list { display: none; }
 .recurring-mobile-card {

@@ -31,6 +31,22 @@ $xssClient = $db->prepare(
 $xssClient->bind_param('is', $xssClientId, $xssClientName);
 $xssClient->execute();
 
+$summaryClient = $db->prepare(
+    'INSERT INTO clients (id, name, category, has_professional_profile, professional_is_active, professional_start_date) ' .
+    'VALUES (?, ?, ?, ?, ?, ?) ' .
+    'ON DUPLICATE KEY UPDATE name = VALUES(name), category = VALUES(category), ' .
+    'has_professional_profile = VALUES(has_professional_profile), professional_is_active = VALUES(professional_is_active), ' .
+    'professional_start_date = VALUES(professional_start_date)'
+);
+foreach ([
+    [913001, 'W01 Summary Active Sole Proprietor', 'Ατομική Επιχείρηση', 1, 1, '2022-02-01'],
+    [913002, 'W01 Summary Inactive Company', 'Εταιρεία', 1, 0, '2022-01-31'],
+    [913003, 'W01 Summary Company Without Profile', 'Εταιρεία', 0, 1, null],
+] as [$id, $name, $category, $profile, $active, $startDate]) {
+    $summaryClient->bind_param('issiis', $id, $name, $category, $profile, $active, $startDate);
+    $summaryClient->execute();
+}
+
 $partnerId = 910001;
 $partner = $db->prepare(
     'INSERT INTO partners (id, fullname) VALUES (?, ?) ' .
@@ -80,4 +96,4 @@ $admin = $db->prepare(
 $admin->bind_param('issss', $adminId, $adminUsername, $adminPasswordHash, $adminFullname, $adminRole);
 $admin->execute();
 
-fwrite(STDOUT, "Seeded idempotent fictional W01 user/admin fixtures and W02 XSS test client.\n");
+fwrite(STDOUT, "Seeded idempotent fictional W01 and W02 fixtures.\n");
