@@ -120,7 +120,7 @@
 
 ## Date display - approved 20 November 2026
 
-- **UI-DATE-01:** Complete dates displayed to users use `dd-mm-yyyy` across lists, cards, calendar/diary labels and report exports.
+- **UI-DATE-01:** Complete dates displayed to users use `dd-mm-yyyy` across CRM lists, cards, MyDiary labels and report exports.
 - Month-only recurrence periods use `mm-yyyy`; no day is invented for a month-only field.
 - Database values, date input values, URL parameters and scheduler calculations retain their ISO formats.
 - Excel date cells retain numeric date values with the `dd-mm-yyyy` display format; imports continue to accept legacy slash dates and additionally accept hyphen dates.
@@ -140,3 +140,8 @@
 - Η επιλογή πελάτη σε νέα εργασία προτείνει τον συνεργάτη του και επιτρέπει αλλαγή ή καθαρισμό πριν από την αποθήκευση.
 - Η αλλαγή συνεργάτη πελάτη διατηρεί τις αναθέσεις υπαρχουσών εργασιών και κανόνων επανάληψης.
 - Το Excel δέχεται προαιρετική στήλη «Συνεργάτης» μετά τη «Μισθοδοσία» και οι εξαγωγές Excel περιλαμβάνουν το όνομα του συνεργάτη.
+
+## Google Calendar
+
+- **CAL-01:** The authenticated Ημερολόγιο page displays the Google Calendar embed in the Europe/Athens timezone across the full CRM content width.
+- MyDiary keeps its personal events and notes.

@@ -1,5 +1,17 @@
 # ElMiCo CRM - Κατάσταση υλοποίησης
 
+### CAL-01 / AT-71 Google Calendar - 26 November 2026
+
+Replaced the CRM task calendar with the existing Google Calendar embed and removed its date parameters, task queries, controls and styles.
+The route remains authenticated and MyDiary retains its event and note features.
+The authenticated browser check measured the same horizontal bounds for the old grid and new iframe at desktop and mobile widths.
+At a 1440 px viewport the old iframe was 800 px and the replacement matches the old grid at 1140 px.
+At a 390 px viewport the replacement matches the old grid at 330 px.
+The browser also confirmed MyDiary's notes and appointment controls and the active Ημερολόγιο navigation link.
+Google displayed its sign-in prompt, so event visibility requires verification with a Google account that can access the calendar.
+PHP syntax checks and `git -c core.whitespace=cr-at-eol diff --check` passed.
+The focused PHPUnit run could not connect to the isolated MariaDB socket in the sandbox, and permission to run it outside the sandbox was declined.
+
 ### CLT-11 / AT-70 Συνεργάτης πελάτη - 23 Νοεμβρίου 2026
 
 Η υλοποίηση βρίσκεται στο branch `partner_changes`, με βάση το commit `49365b8` και αλλαγές στο working tree.

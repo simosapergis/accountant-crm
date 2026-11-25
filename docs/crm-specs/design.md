@@ -300,7 +300,7 @@ Rollback requires a matching pre-upgrade database backup because the old `Λοι
 `greekDateFromDb` is the shared strict date-only presentation formatter and returns an empty value for missing or invalid dates.
 Use it at display boundaries rather than changing database/query or native date-control values.
 Native date-control presentation depends on the browser locale; their value remains `YYYY-MM-DD`.
-Full-date calendar labels use the same ordering and hyphens; recurrence month labels use `mm-yyyy`.
+Recurrence month labels use `mm-yyyy`.
 Client/professional XLSX reports use numeric Excel dates with explicit formats, while PDF dates remain unbroken on one line.
 
 ## Code-free client import
@@ -322,3 +322,9 @@ Historical migrations and existing code values are retained for rollback; all cu
 Κάθε μη κενό όνομα πρέπει να αντιστοιχεί σε μία εγγραφή συνεργάτη, σύμφωνα με τη σύγκριση ονομάτων της βάσης.
 Άγνωστο ή διφορούμενο όνομα δίνει μήνυμα γραμμής και ακυρώνει ολόκληρη την εισαγωγή.
 Η προεπιλογή εφαρμόζεται στη φόρμα νέας εργασίας κατά την επιλογή πελάτη.
+
+## Google Calendar
+
+The authenticated `calendar.php` route renders Google Calendar through an iframe.
+Google controls the calendar content, date presentation and account access.
+CRM tasks remain available from the task list, and MyDiary continues to use its own routes and records.
