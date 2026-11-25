@@ -46,6 +46,7 @@ $summaryCards = [
 
 $partnerInput = $_GET['partner_id'] ?? '';
 $partnerId = is_string($partnerInput) && ctype_digit($partnerInput) ? (int)$partnerInput : 0;
+$showPartnerBalanceTotal = $partnerId > 0 || $partnerInput === 'none';
 
 $conditions = [];
 $params = [];
@@ -106,6 +107,7 @@ $res = $stmt->get_result();
 
 /* Φιλτράρισμα υπολοίπου σε PHP, για απλότητα */
 $clients = [];
+$filteredBalanceCents = 0;
 while ($c = $res->fetch_assoc()) {
     $c['balance'] = $c['total_fees'] - $c['total_collected'];
 
@@ -118,6 +120,9 @@ while ($c = $res->fetch_assoc()) {
     // all -> όλα
 
     $clients[] = $c;
+    if ($showPartnerBalanceTotal) {
+        $filteredBalanceCents += (int)round($c['balance'] * 100);
+    }
 }
 
 require 'includes/header.php';
@@ -215,6 +220,21 @@ require 'includes/header.php';
         align-items: center;
     }
 }
+.clients-page .client-balance-total {
+    display: none;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    align-items: baseline;
+    gap: 4px 12px;
+    margin: 28px 0 20px;
+    padding: 12px 0;
+    border-top: 2px solid #64748b;
+    color: #0f172a;
+    font-size: 20px;
+}
+.clients-page .client-balance-total strong {
+    white-space: nowrap;
+}
 .clients-page .desktop-table table {
     table-layout: fixed;
     width: 100%;
@@ -232,6 +252,25 @@ require 'includes/header.php';
 .clients-page .desktop-table th {
     white-space: nowrap;
     overflow-wrap: normal;
+}
+.clients-page .desktop-table .client-balance-spacer td {
+    height: 8px;
+    padding: 0;
+    border: 0;
+}
+.clients-page .desktop-table .client-balance-footer tr:last-child > * {
+    padding-top: 12px;
+    border-top: 2px solid #64748b;
+    border-bottom: 0;
+    width: auto;
+    max-width: none;
+    color: #0f172a;
+    font-size: 20px;
+    white-space: nowrap;
+}
+.clients-page .desktop-table .client-balance-footer th {
+    padding-right: 12px;
+    text-align: right;
 }
 .clients-page .filters-row input,
 .clients-page .filters-row select,
@@ -358,6 +397,9 @@ require 'includes/header.php';
 .clients-page .mobile-card-actions { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-top: 4px; }
 .clients-page .mobile-card-actions form { min-width: 0; margin: 0; }
 .clients-page .mobile-card-actions .btn { width: 100%; min-width: 0; min-height: 44px; height: 100%; display: inline-flex; align-items: center; justify-content: center; padding: 8px 4px; font-size: 14px; white-space: normal; overflow-wrap: anywhere; }
+@media (max-width: 1299.98px) {
+    .clients-page .client-balance-total { display: flex; }
+}
 @media (max-width: 768px) {
     .clients-page .mobile-cards { display: grid; gap: 16px; }
 }
@@ -489,6 +531,15 @@ require 'includes/header.php';
                 </tr>
             <?php endforeach; ?>
             </tbody>
+            <?php if ($showPartnerBalanceTotal): ?>
+                <tfoot class="client-balance-footer">
+                    <tr class="client-balance-spacer" aria-hidden="true"><td colspan="14"></td></tr>
+                    <tr>
+                        <th scope="row" colspan="12">Σύνολο υπολοίπου</th>
+                        <td colspan="2"><strong><?= formatMoney($filteredBalanceCents / 100) ?></strong></td>
+                    </tr>
+                </tfoot>
+            <?php endif; ?>
         </table>
     </div>
 
@@ -553,6 +604,13 @@ require 'includes/header.php';
             </div>
         <?php endforeach; ?>
     </div>
+
+    <?php if ($showPartnerBalanceTotal): ?>
+        <div class="client-balance-total">
+            <span>Σύνολο υπολοίπου</span>
+            <strong><?= formatMoney($filteredBalanceCents / 100) ?></strong>
+        </div>
+    <?php endif; ?>
 
 </div>
 
