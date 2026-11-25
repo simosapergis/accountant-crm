@@ -239,6 +239,34 @@ require 'includes/header.php';
     width: 100%;
     min-width: 0;
 }
+.clients-page .client-filter-actions {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 8px;
+    width: 100%;
+    min-width: 0;
+}
+.clients-page .client-filter-actions button {
+    min-width: 44px;
+}
+.clients-page .clear-client-filters {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    box-sizing: border-box;
+    border: 1px solid #d5d9df;
+    background: #fff;
+    color: #334155;
+    padding-inline: 4px;
+    text-align: center;
+    text-decoration: none;
+}
+.clients-page .clear-client-filters:hover { background: #f1f5f9; }
+.clients-page .clear-client-filters:focus-visible {
+    outline: 3px solid #005fcc;
+    outline-offset: 2px;
+}
 @media (max-width: 768px) {
     .desktop-table { display:none; }
     .mobile-cards { display:block; }
@@ -407,7 +435,10 @@ require 'includes/header.php';
                 <option value="tasks"   <?= $sort==='tasks'   ? 'selected' : '' ?>>Αριθμός εργασιών</option>
             </select>
 
-            <button class="filter-btn" type="submit">🔍</button>
+            <div class="client-filter-actions">
+                <a class="filter-btn clear-client-filters" href="clients.php">Καθαρισμός φίλτρων</a>
+                <button class="filter-btn" type="submit" aria-label="Αναζήτηση">🔍</button>
+            </div>
         </div>
     </div>
     </form>
