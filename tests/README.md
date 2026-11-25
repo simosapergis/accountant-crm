@@ -9,7 +9,8 @@ All integration tests use real MariaDB. SQL behavior, constraints, transactions 
 
 The W06 recurrence HTTP suite requires a clean isolated schema with no pre-existing rows in the recurring-rule tables because recurrence rules are shared application data and the scheduler processes them globally.
 Use the schema-only test database plus the fictional fixtures described below; do not point the suite at a development database or a test database containing manually created recurrence rules.
-The browser regression for recurring-task mobile cards needs one display fixture, so run the full PHPUnit suite first and then seed it with `php tests/bin/seed-w01-mobile-recurrence.php` before the browser suite.
+The browser regression for recurring-task mobile cards and desktop sorting needs two display fixtures.
+Run the full PHPUnit suite first, then seed the fixtures with `php tests/bin/seed-w01-mobile-recurrence.php` before the browser suite.
 
 ## macOS - native
 
@@ -79,7 +80,7 @@ For browser checks, install the pinned Playwright dependency and run against the
 Run the normal database guard first, then either focused file or the full suite.
 These tests do not validate production Plesk accounts, permissions or encrypted backup/restore.
 Run the complete PHPUnit suite before seeding `seed-w01-mobile-recurrence.php` and running the browser suite.
-The mobile browser fixture is a real shared recurring rule and the scheduler can generate its occurrences during later integration tests.
+The browser fixtures are real shared recurring rules and the scheduler can generate their occurrences during later integration tests.
 
 The app prefers the PHP ini locator `crm.config_file`, then the environment locator `CRM_CONFIG_FILE`, then its documented external default.
 A private file is authoritative and cached for the request/process; it must not include `APP_ENV`.

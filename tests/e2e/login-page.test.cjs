@@ -349,7 +349,7 @@ async function runCheck(name, check) {
       assert.equal(await page.locator('.catalog-mobile-list').isVisible(), false);
       await context.close();
     }));
-    checks.push(await runCheck('recurring tasks use cards on small screens and a table on desktop', async () => {
+    checks.push(await runCheck('recurring tasks use cards on small screens and sortable table headers on desktop', async () => {
       const context = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width: 390, height: 844 } });
       const page = await context.newPage();
       await page.goto(`${baseUrl}/login.php`);
@@ -373,7 +373,32 @@ async function runCheck(name, check) {
       await page.setViewportSize({ width: 1024, height: 768 });
       assert.equal(await page.locator('.recurring-table-wrapper').isVisible(), true);
       assert.equal(await page.locator('.recurring-mobile-list').isVisible(), false);
-      assert.ok(await page.locator('.recurring-table').getByText('W01 Mobile Recurring Filing', { exact: true }).isVisible());
+      const table = page.locator('.recurring-table');
+      const higherFeeTitle = 'W01 Mobile Recurring Filing';
+      const lowerFeeTitle = 'W01 Mobile Recurring Fee Check';
+      for (const title of [higherFeeTitle, lowerFeeTitle]) {
+        assert.ok(await table.getByText(title, { exact: true }).isVisible(), 'seed both recurring task browser fixtures');
+      }
+
+      const headers = table.locator('thead th');
+      assert.equal(await headers.locator('a, button').count(), 7, 'the seven data columns should support sorting');
+      assert.equal(await headers.filter({ hasText: 'Ρυθμίσεις' }).locator('a, button').count(), 0);
+      const feeHeader = headers.filter({ hasText: 'Αμοιβή' });
+      const widths = async () => {
+        await page.evaluate(async () => { await document.fonts.ready; });
+        return headers.evaluateAll((cells) => cells.map((cell) => cell.getBoundingClientRect().width));
+      };
+      const initialWidths = await widths();
+      for (const [direction, expected] of [
+        ['ascending', [lowerFeeTitle, higherFeeTitle]],
+        ['descending', [higherFeeTitle, lowerFeeTitle]],
+      ]) {
+        await Promise.all([page.waitForNavigation(), feeHeader.locator('a, button').click()]);
+        const titles = await table.locator('tbody td:nth-child(2)').allTextContents();
+        assert.deepEqual(titles.filter((title) => expected.includes(title)), expected);
+        assert.equal(await feeHeader.getAttribute('aria-sort'), direction);
+        assert.deepEqual(await widths(), initialWidths);
+      }
       await context.close();
     }));
     checks.push(await runCheck('AT-49 forms, catalogs, task cards, and recurrence settings fit the requested viewport matrix and keyboard focus remains visible', async () => {

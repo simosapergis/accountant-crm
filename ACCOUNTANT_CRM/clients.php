@@ -262,29 +262,20 @@ require 'includes/header.php';
     white-space: nowrap;
     overflow-wrap: normal;
 }
-.clients-page .client-sort-link {
+.clients-page .table-sort-link {
     display: inline-flex;
     align-items: center;
     gap: 3px;
     max-width: 100%;
-    color: inherit;
     font-size: 12px;
-    text-decoration: none;
     white-space: normal;
 }
-.clients-page .client-sort-label {
+.clients-page .table-sort-label {
     min-width: 0;
     overflow-wrap: anywhere;
 }
-.clients-page .client-sort-arrow {
+.clients-page .table-sort-arrow {
     flex: none;
-    color: #475569;
-}
-.clients-page th[aria-sort] .client-sort-arrow {
-    color: #0056b3;
-}
-.clients-page .client-sort-link:hover .client-sort-label {
-    text-decoration: underline;
 }
 .clients-page .desktop-table .client-balance-spacer td {
     height: 8px;
@@ -520,21 +511,7 @@ require 'includes/header.php';
         <table>
             <thead>
                 <tr>
-                    <?php foreach ($sortableHeaders as $field => $label): ?>
-                        <?php
-                        $isSorted = $sort === $field;
-                        $nextDirection = $isSorted && $direction === 'asc' ? 'desc' : 'asc';
-                        $sortQuery = http_build_query(array_replace($_GET, ['sort' => $field, 'dir' => $nextDirection]));
-                        $sortArrow = $isSorted ? ($direction === 'asc' ? '↑' : '↓') : '↕';
-                        ?>
-                        <th scope="col"<?= $isSorted ? ($direction === 'asc' ? ' aria-sort="ascending"' : ' aria-sort="descending"') : '' ?>>
-                            <a class="client-sort-link" href="?<?= htmlspecialchars($sortQuery, ENT_QUOTES, 'UTF-8') ?>"
-                               aria-label="<?= $nextDirection === 'asc' ? 'Αύξουσα ταξινόμηση' : 'Φθίνουσα ταξινόμηση' ?> κατά <?= $label ?>">
-                                <span class="client-sort-label"><?= $label ?></span>
-                                <span class="client-sort-arrow" aria-hidden="true"><?= $sortArrow ?></span>
-                            </a>
-                        </th>
-                    <?php endforeach; ?>
+                    <?php require __DIR__ . '/includes/sortable_table_headers.php'; ?>
                     <th scope="col">Ενέργειες</th>
                 </tr>
             </thead>

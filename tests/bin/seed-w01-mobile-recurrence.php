@@ -23,35 +23,36 @@ if (!$client->get_result()->fetch_row()) {
     exit(2);
 }
 
-$title = 'W01 Mobile Recurring Filing';
 $existing = $db->prepare('SELECT id FROM recurring_task_rules WHERE client_id=? AND title=? LIMIT 1');
-$existing->bind_param('is', $clientId, $title);
-$existing->execute();
-$row = $existing->get_result()->fetch_assoc();
-if ($row) {
-    fwrite(STDOUT, "Mobile recurrence fixture already exists.\n");
-    exit(0);
-}
-
-$partnerId = null;
-$notes = 'Fictional mobile layout fixture';
-$day = 15;
-$startMonth = '2026-12-01';
-$fee = '125.50';
-$state = 'active';
 $rule = $db->prepare(
     'INSERT INTO recurring_task_rules (source_task_id,client_id,title,partner_id,notes,day_of_month,start_month,fee,state) ' .
     'VALUES (NULL,?,?,?,?,?,?,?,?)'
 );
-$rule->bind_param('isisisss', $clientId, $title, $partnerId, $notes, $day, $startMonth, $fee, $state);
-$rule->execute();
-$ruleId = $db->insert_id;
-
 $version = $db->prepare(
     'INSERT INTO recurring_task_rule_versions (rule_id,effective_month,day_of_month,client_id,title,partner_id,notes,fee) ' .
     'VALUES (?, ?, ?, ?, ?, ?, ?, ?)'
 );
-$version->bind_param('isiisiss', $ruleId, $startMonth, $day, $clientId, $title, $partnerId, $notes, $fee);
-$version->execute();
+$partnerId = null;
+$notes = 'Fictional mobile layout and desktop sorting fixtures';
+$state = 'active';
+$db->begin_transaction();
+foreach ([
+    ['W01 Mobile Recurring Filing', 15, '2026-12-01', '125.50'],
+    ['W01 Mobile Recurring Fee Check', 2, '2027-01-01', '9.00'],
+] as [$title, $day, $startMonth, $fee]) {
+    $existing->bind_param('is', $clientId, $title);
+    $existing->execute();
+    if ($existing->get_result()->fetch_row()) {
+        continue;
+    }
 
-fwrite(STDOUT, "Seeded fictional W01 mobile recurrence fixture.\n");
+    $rule->bind_param('isisisss', $clientId, $title, $partnerId, $notes, $day, $startMonth, $fee, $state);
+    $rule->execute();
+    $ruleId = $db->insert_id;
+
+    $version->bind_param('isiisiss', $ruleId, $startMonth, $day, $clientId, $title, $partnerId, $notes, $fee);
+    $version->execute();
+}
+$db->commit();
+
+fwrite(STDOUT, "Seeded fictional W01 recurrence browser fixtures.\n");
