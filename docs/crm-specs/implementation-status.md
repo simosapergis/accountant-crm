@@ -120,6 +120,16 @@ PHP syntax and whitespace checks pass.
 AT-65/66 have focused helper, database and browser coverage; invalid form POST behavior and full legacy/new XLSX import atomic rejection/export roundtrips for AT-67 have not been exercised for this update.
 Pre-prod has not been accessed or migrated, and earlier deployment ZIPs do not contain these changes.
 
+### CLT-06 / AT-63: customer summary filters - 25 November 2026
+
+Starting HEAD `7e260de`.
+The four summary cards link to their respective category or professional-status filters, and each count uses the same criteria as its link.
+The professional category filter includes both `Ατομική Επιχείρηση` and `Εταιρεία` on the list and in Excel and PDF exports.
+`tests/vendor/bin/phpunit -c tests/phpunit.xml tests/unit/ClientCategoriesTest.php` passed with 3 tests and 20 assertions.
+PHP lint and the CRLF-aware Git whitespace check passed.
+The browser regression was added to `tests/e2e/login-page.test.cjs` and passed `node --check`.
+Starting the isolated MariaDB server required sandbox approval, which was declined, so the browser regression and export behavior remain `NOT_RUN`.
+
 ### CLT-05..08: ενιαία οθόνη πελατών - 20 Νοεμβρίου 2026
 
 Καταγράφηκε η εγκεκριμένη συμπεριφορά CLT-05..08 / AT-63..64: οι ιδιώτες και οι επαγγελματίες διαχειρίζονται από την ενότητα Πελάτες, με κοινή εγγραφή, φίλτρα, imports και exports. Προστέθηκαν στη λίστα πελατών οι μετρητές ιδιωτών, επαγγελματιών, ενεργών και ανενεργών επαγγελματιών, τα επαγγελματικά φίλτρα και τα επαγγελματικά πεδία στην προβολή. Η κύρια φόρμα πελάτη αποθηκεύει τώρα και τα δύο σύνολα πεδίων. Τα Excel/PDF exports πελατών περιλαμβάνουν τα επαγγελματικά πεδία και τα ίδια φίλτρα. Το import επαγγελματιών είναι προσβάσιμο από τη λίστα πελατών, ενώ η παλιά λίστα επαγγελματιών ανακατευθύνει με συμβατό φίλτρο.

@@ -30,10 +30,7 @@ if ($search !== '') {
     $pattern = '%' . $search . '%';
     for ($i = 0; $i < 4; $i++) $params[] = $pattern;
 }
-if ($category !== '') {
-    $conditions[] = 'c.category = ?';
-    $params[] = $category;
-}
+crm_add_client_category_filter($category, $conditions, $params);
 if ($entity === 'private') $conditions[] = 'c.has_professional_profile = 0';
 elseif ($entity === 'professional') $conditions[] = 'c.has_professional_profile = 1';
 if ($isActive === '1' || $isActive === '0') { $conditions[] = 'c.has_professional_profile = 1 AND c.professional_is_active = ?'; $params[] = (int)$isActive; }

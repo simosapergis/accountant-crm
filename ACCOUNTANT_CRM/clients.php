@@ -26,7 +26,22 @@ $vat = is_string($vatInput) ? $vatInput : '';
 $vatType = is_string($vatTypeInput) ? $vatTypeInput : '';
 $payroll = is_string($payrollInput) ? $payrollInput : '';
 
-$clientCounts = $mysqli->query('SELECT COALESCE(SUM(has_professional_profile=0),0) AS private_count, COALESCE(SUM(has_professional_profile=1),0) AS professional_count, COALESCE(SUM(has_professional_profile=1 AND professional_is_active=1),0) AS active_count, COALESCE(SUM(has_professional_profile=1 AND professional_is_active=0),0) AS inactive_count FROM clients')->fetch_assoc();
+$countStmt = $mysqli->prepare(
+    'SELECT COALESCE(SUM(category = ?), 0) AS private_count,
+            COALESCE(SUM(category IN (?, ?)), 0) AS professional_count,
+            COALESCE(SUM(has_professional_profile = 1 AND professional_is_active = 1), 0) AS active_count,
+            COALESCE(SUM(has_professional_profile = 1 AND professional_is_active = 0), 0) AS inactive_count
+     FROM clients'
+);
+$countStmt->execute([CRM_CLIENT_PRIVATE_CATEGORY, ...CRM_CLIENT_PROFESSIONAL_CATEGORIES]);
+$clientCounts = $countStmt->get_result()->fetch_assoc();
+
+$summaryCards = [
+    ['Σύνολο Ιδιωτών', 'private_count', '#0d6efd', ['category' => CRM_CLIENT_PRIVATE_CATEGORY]],
+    ['Σύνολο Επαγγελματιών', 'professional_count', '#28a745', ['category' => CRM_CLIENT_PROFESSIONAL_FILTER]],
+    ['Ενεργοί', 'active_count', '#198754', ['is_active' => '1']],
+    ['Ανενεργοί', 'inactive_count', '#dc3545', ['is_active' => '0']],
+];
 
 $conditions = [];
 $params = [];
@@ -37,10 +52,7 @@ if ($search !== '') {
     for ($i = 0; $i < 4; $i++) $params[] = $searchPattern;
 }
 
-if ($category !== '') {
-    $conditions[] = 'c.category = ?';
-    $params[] = $category;
-}
+crm_add_client_category_filter($category, $conditions, $params);
 if ($entity === 'private') {
     $conditions[] = 'c.has_professional_profile = 0';
 } elseif ($entity === 'professional') {
@@ -111,6 +123,33 @@ require 'includes/header.php';
         max-width: none;
         padding: 0;
     }
+}
+.clients-page .client-summary {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
+    margin: 16px 0;
+}
+.clients-page .client-summary-card {
+    flex: 1;
+    min-width: 0;
+    padding: 14px;
+    border-radius: 10px;
+    color: #fff;
+    text-align: center;
+    text-decoration: none;
+    overflow-wrap: anywhere;
+}
+.clients-page .client-summary-card:hover { filter: brightness(.92); }
+.clients-page .client-summary-card:focus-visible {
+    outline: 3px solid #005fcc;
+    outline-offset: 3px;
+}
+.clients-page .client-summary-count {
+    display: block;
+    margin-top: 4px;
+    font-size: 26px;
+    font-weight: 700;
 }
 .clients-page .clients-actions {
     display: flex;
@@ -300,11 +339,15 @@ require 'includes/header.php';
         <a href="client_form.php" class="new-task-btn">+ Νέος Πελάτης</a>
     </div>
 
-    <div class="stats-grid" style="display:flex;flex-wrap:wrap;gap:12px;margin:16px 0">
-        <div style="flex:1;padding:14px;border-radius:10px;color:white;text-align:center;background:#0d6efd"><strong>Σύνολο Ιδιωτών</strong><div style="font-size:26px;font-weight:700;margin-top:4px"><?= (int)$clientCounts['private_count'] ?></div></div>
-        <div style="flex:1;padding:14px;border-radius:10px;color:white;text-align:center;background:#28a745"><strong>Σύνολο Επαγγελματιών</strong><div style="font-size:26px;font-weight:700;margin-top:4px"><?= (int)$clientCounts['professional_count'] ?></div></div>
-        <div style="flex:1;padding:14px;border-radius:10px;color:white;text-align:center;background:#198754"><strong>Ενεργοί</strong><div style="font-size:26px;font-weight:700;margin-top:4px"><?= (int)$clientCounts['active_count'] ?></div></div>
-        <div style="flex:1;padding:14px;border-radius:10px;color:white;text-align:center;background:#dc3545"><strong>Ανενεργοί</strong><div style="font-size:26px;font-weight:700;margin-top:4px"><?= (int)$clientCounts['inactive_count'] ?></div></div>
+    <div class="stats-grid client-summary">
+        <?php foreach ($summaryCards as [$label, $countKey, $color, $filters]): ?>
+            <a class="client-summary-card"
+               href="?<?= htmlspecialchars(http_build_query($filters), ENT_QUOTES, 'UTF-8') ?>"
+               style="background:<?= $color ?>">
+                <strong><?= $label ?></strong>
+                <span class="client-summary-count"><?= (int)$clientCounts[$countKey] ?></span>
+            </a>
+        <?php endforeach; ?>
     </div>
 
     <!-- ΦΙΛΤΡΑ ΠΕΛΑΤΩΝ ΚΑΙ ΕΠΑΓΓΕΛΜΑΤΙΩΝ -->
@@ -320,6 +363,7 @@ require 'includes/header.php';
                 <?php foreach (crm_client_categories() as $categoryOption): ?>
                     <option value="<?= htmlspecialchars($categoryOption, ENT_QUOTES, 'UTF-8') ?>" <?= ($category) === $categoryOption ? 'selected' : '' ?>><?= htmlspecialchars($categoryOption, ENT_QUOTES, 'UTF-8') ?></option>
                 <?php endforeach; ?>
+                <option value="<?= CRM_CLIENT_PROFESSIONAL_FILTER ?>" <?= $category === CRM_CLIENT_PROFESSIONAL_FILTER ? 'selected' : '' ?>>Επαγγελματίες</option>
             </select>
 
 

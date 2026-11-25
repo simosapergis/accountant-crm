@@ -83,6 +83,44 @@ async function runCheck(name, check) {
       assert.equal(await page.locator('.desktop-table tbody tr').filter({ hasText: 'W02 XSS' }).count(), 0);
       await context.close();
     }));
+    checks.push(await runCheck('customer summary cards show matching private, business, active and inactive clients', async () => {
+      const context = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width: 1440, height: 900 } });
+      try {
+        const page = await context.newPage();
+        await page.goto(`${baseUrl}/login.php`);
+        await page.locator('input[name="username"]').fill('w01-fake-user');
+        await page.locator('input[name="password"]').fill('W01-Fictional-Password-2026');
+        await Promise.all([page.waitForNavigation(), page.locator('button').click()]);
+
+        const response = await page.goto(`${baseUrl}/clients.php?balance=positive`);
+        assert.equal(response.status(), 200);
+        const rows = page.locator('.desktop-table tbody tr');
+        const privateClient = 'W01 Fixture Client';
+        const soleProprietor = 'W01 Summary Active Sole Proprietor';
+        const inactiveCompany = 'W01 Summary Inactive Company';
+        const companyWithoutProfile = 'W01 Summary Company Without Profile';
+        const fixtures = [privateClient, soleProprietor, inactiveCompany, companyWithoutProfile];
+        const filters = [
+          ['Σύνολο Επαγγελματιών', [soleProprietor, inactiveCompany, companyWithoutProfile]],
+          ['Ενεργοί', [soleProprietor]],
+          ['Ανενεργοί', [inactiveCompany]],
+          ['Σύνολο Ιδιωτών', [privateClient]],
+        ];
+
+        for (const [label, expected] of filters) {
+          const card = page.getByRole('link', { name: new RegExp(`^${label}\\s+\\d+$`) });
+          assert.equal(await card.count(), 1, `${label} should be an actionable summary card`);
+          const displayedCount = Number((await card.innerText()).match(/\d+$/)[0]);
+          await Promise.all([page.waitForNavigation(), card.click()]);
+
+          assert.equal(await rows.count(), displayedCount, `${label} should show its full group`);
+          const names = await rows.locator('td:first-child').allTextContents();
+          assert.deepEqual(fixtures.filter((name) => names.includes(name)), expected, label);
+        }
+      } finally {
+        await context.close();
+      }
+    }));
     checks.push(await runCheck('client autocomplete renders hostile names as text', async () => {
       const context = await browser.newContext({ ignoreHTTPSErrors: true });
       const page = await context.newPage();

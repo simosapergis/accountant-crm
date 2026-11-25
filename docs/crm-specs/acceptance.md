@@ -6,7 +6,10 @@
 - **AT-60:** Η ενιαία φόρμα πελάτη εμφανίζει και αποθηκεύει όλα τα πεδία πελάτη και επαγγελματία στην ίδια εγγραφή. Η προσθήκη επαγγελματικού προφίλ σε υπάρχοντα πελάτη δεν δημιουργεί δεύτερη εγγραφή.
 - **AT-61:** Η νέα διάταξη Excel εισάγει και εξάγει όλα τα πεδία της κοινής εγγραφής από τη ροή πελατών, ενώ η παλιά διάταξη 8 στηλών εξακολουθεί να εισάγεται.
 - **AT-62:** Εγγραφές με ίδιο ονοματεπώνυμο αλλά διαφορετική προέλευση δεν συγχωνεύονται αυτόματα. Αφαίρεση επαγγελματικού προφίλ δεν διαγράφει πελάτη ή συνδεδεμένες εργασίες.
-- **AT-63:** Η λίστα «Πελάτες» εμφανίζει ακριβή πλήθη Ιδιωτών (`has_professional_profile=0`) και Επαγγελματιών (`has_professional_profile=1`). Τα φίλτρα κατάστασης επαγγελματία, ΦΠΑ, τύπου ΦΠΑ και μισθοδοσίας συνδυάζονται σωστά με τα φίλτρα πελάτη και επηρεάζουν λίστα και εξαγωγές.
+- **AT-63:** Κάθε κάρτα σύνοψης στη λίστα «Πελάτες» φιλτράρει τη λίστα με τα ίδια κριτήρια που χρησιμοποιεί το πλήθος της.
+  Η κάρτα Ιδιωτών επιλέγει `Ιδιώτης` και η κάρτα Επαγγελματιών επιλέγει `Ατομική Επιχείρηση` και `Εταιρεία`.
+  Οι κάρτες Ενεργών και Ανενεργών επιλέγουν εγγραφές με επαγγελματικό προφίλ και την αντίστοιχη κατάσταση.
+  Τα φίλτρα κατάστασης επαγγελματία, ΦΠΑ, τύπου ΦΠΑ και μισθοδοσίας συνδυάζονται σωστά με τα φίλτρα πελάτη και επηρεάζουν λίστα και εξαγωγές.
 - Η Αρχική και η λίστα Πελατών δεν εμφανίζουν dropdown «Τύπος πελάτη», ενώ η επιλογή κατηγορίας συνεχίζει να φιλτράρει τη λίστα και να μεταφέρεται στα export links.
 - **AT-64:** Η φόρμα πελάτη δημιουργεί/ενημερώνει επαγγελματικό προφίλ στην ίδια εγγραφή. Η εισαγωγή από την ενότητα πελατών διατηρεί συμβατότητα με την τρέχουσα και παλιά διάταξη, ενώ Excel και PDF exports της λίστας μεταφέρουν τα επαγγελματικά πεδία μαζί με τα στοιχεία/οικονομικά πελάτη. Οι εργασίες παραμένουν συνδεδεμένες στο ίδιο `client_id`.
 
@@ -232,7 +235,8 @@
 
 ## Client category upgrade
 
-- **AT-65 / CLT-09:** All category dropdowns offer exactly the three approved categories; valid choices save, and invalid form categories are rejected without creating/updating a client.
+- **AT-65 / CLT-09:** Editing and creation forms offer exactly the three approved categories.
+  Valid choices save, and invalid form categories are rejected without creating or updating a client.
 - **AT-66 / CLT-09:** Migration maps both legacy values correctly, preserves existing IDs and other fields, accepts `Εταιρεία`, rejects unsupported database values and is safe to rerun.
 - **AT-67 / CLT-09:** Legacy and current XLSX imports normalize approved old labels, reject unknown labels atomically, and exported records retain their stored category; legacy category filter URLs select the mapped category.
 
