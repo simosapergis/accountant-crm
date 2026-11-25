@@ -95,9 +95,9 @@ final class W02ExportSqlTest extends TestCase
         $pdf = $this->request('/exports/export_clients_pdf.php?' . $query);
 
         self::assertSame(200, $excel['status']);
-        self::assertStringNotContainsString('W01 Fixture Client', $excel['body']);
+        self::assertNotContains('W01 Fixture Client', array_column(self::xlsxRows($excel['body']), 0));
         self::assertSame(200, $pdf['status']);
-        self::assertStringNotContainsString('W01 Fixture Client', $pdf['body']);
+        self::assertStringNotContainsString('W01 Fixture Client', self::extractPdfText($pdf['body']));
     }
 
     public function testClientExportsHonorListBalanceFilterValues(): void
@@ -108,11 +108,27 @@ final class W02ExportSqlTest extends TestCase
         $zeroPdf = $this->request('/exports/export_clients_pdf.php?balance=zero');
 
         self::assertSame(200, $positiveExcel['status']);
-        self::assertStringContainsString('W01 Fixture Client', $positiveExcel['body']);
-        self::assertStringNotContainsString('W01 Fixture Client', $zeroExcel['body']);
+        self::assertSame(200, $zeroExcel['status']);
+        self::assertContains('W01 Fixture Client', array_column(self::xlsxRows($positiveExcel['body']), 0));
+        self::assertNotContains('W01 Fixture Client', array_column(self::xlsxRows($zeroExcel['body']), 0));
         self::assertSame(200, $positivePdf['status']);
-        self::assertStringContainsString('W01 Fixture Client', $positivePdf['body']);
-        self::assertStringNotContainsString('W01 Fixture Client', $zeroPdf['body']);
+        self::assertSame(200, $zeroPdf['status']);
+        self::assertStringContainsString('W01 Fixture Client', self::extractPdfText($positivePdf['body']));
+        self::assertStringNotContainsString('W01 Fixture Client', self::extractPdfText($zeroPdf['body']));
+    }
+
+    public function testClientExcelExportPreservesSelectedDateSort(): void
+    {
+        $base = '/exports/export_clients_excel.php?search=W01+Summary&entity=professional&sort=start_date';
+        $earlier = 'W01 Summary Inactive Company';
+        $later = 'W01 Summary Active Sole Proprietor';
+
+        foreach (['asc' => [$earlier, $later], 'desc' => [$later, $earlier]] as $direction => $expected) {
+            $response = $this->request($base . '&dir=' . $direction);
+            self::assertSame(200, $response['status']);
+            $rows = self::xlsxRows($response['body']);
+            self::assertSame($expected, array_column(array_slice($rows, 1), 0));
+        }
     }
 
     public function testProfessionalExportsTreatSqlLikeVatTypeAsFilterData(): void
@@ -300,16 +316,20 @@ final class W02ExportSqlTest extends TestCase
 
     private static function assertXlsxDoesNotContain(string $contents, string $needle): void
     {
+        $values = implode("\n", array_map(
+            static fn(array $row): string => implode("\n", array_map('strval', $row)),
+            self::xlsxRows($contents)
+        ));
+        self::assertStringNotContainsString($needle, $values);
+    }
+
+    private static function xlsxRows(string $contents): array
+    {
         require_once CRM_TEST_APP_ROOT . '/vendor/autoload.php';
         $path = tempnam(sys_get_temp_dir(), 'w02-export-');
         file_put_contents($path, $contents);
         try {
-            $sheet = \PhpOffice\PhpSpreadsheet\IOFactory::load($path)->getActiveSheet();
-            $values = implode("\n", array_map(
-                static fn(array $row): string => implode("\n", array_map('strval', $row)),
-                $sheet->toArray()
-            ));
-            self::assertStringNotContainsString($needle, $values);
+            return \PhpOffice\PhpSpreadsheet\IOFactory::load($path)->getActiveSheet()->toArray();
         } finally {
             unlink($path);
         }

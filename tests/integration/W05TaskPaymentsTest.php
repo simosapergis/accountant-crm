@@ -122,7 +122,10 @@ final class W05TaskPaymentsTest extends TestCase
         self::assertStringContainsString('W05 Fictional Payment Client', $clients['body']);
         self::assertStringNotContainsString('W05 Zero Balance Client', $clients['body']);
         self::assertStringContainsString('value="positive" selected', $clients['body']);
-        self::assertStringContainsString('value="balance" selected', $clients['body']);
+        $dom = new DOMDocument();
+        @$dom->loadHTML('<?xml encoding="UTF-8">' . $clients['body']);
+        $xpath = new DOMXPath($dom);
+        self::assertSame(1.0, $xpath->evaluate('count(//th[@aria-sort="descending" and contains(., "Υπόλοιπο")])'));
     }
 
     public function testUnchangedTitleSelectionPreservesSnapshotWhenTemplateIsRenamedWhileFormIsOpen(): void

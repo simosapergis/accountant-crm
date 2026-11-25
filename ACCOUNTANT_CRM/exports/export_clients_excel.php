@@ -1,6 +1,7 @@
 <?php
 require_once dirname(__DIR__) . '/includes/auth.php';
 require_once dirname(__DIR__) . '/includes/client_categories.php';
+require_once dirname(__DIR__) . '/includes/client_sort.php';
 require_once dirname(__DIR__) . '/includes/export_filters.php';
 require_once dirname(__DIR__) . '/includes/db.php';
 require_once dirname(__DIR__) . '/includes/functions.php';
@@ -15,7 +16,7 @@ $search   = crm_export_string_filter('search');
 $category = crm_export_string_filter('category');
 $category = crm_client_category_normalize($category);
 $balance  = crm_export_string_filter('balance');
-$sort     = crm_export_string_filter('sort');
+[$sort, $direction] = crm_client_sort(crm_export_string_filter('sort'), crm_export_string_filter('dir'));
 $entity = crm_export_string_filter('entity');
 $isActive = crm_export_string_filter('is_active');
 $vat = crm_export_string_filter('vat');
@@ -66,13 +67,7 @@ $sql = "
     $having
 ";
 
-$orderBy = match ($sort) {
-    'name_desc' => ' ORDER BY c.name DESC',
-    'balance' => ' ORDER BY balance DESC',
-    'tasks' => ' ORDER BY task_count DESC',
-    default => ' ORDER BY c.name ASC',
-};
-$sql .= $orderBy;
+$sql .= crm_client_order_by($sort, $direction);
 
 $stmt = $mysqli->prepare($sql);
 $stmt->execute($params);

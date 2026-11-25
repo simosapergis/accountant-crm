@@ -2,6 +2,7 @@
 require_once __DIR__ . '/includes/auth.php';
 require_once __DIR__ . '/includes/client_categories.php';
 require_once __DIR__ . '/includes/client_partner.php';
+require_once __DIR__ . '/includes/client_sort.php';
 $pageTitle = 'Πελάτες';
 require_once 'includes/db.php';
 require_once 'includes/functions.php';
@@ -10,7 +11,6 @@ require_once 'includes/functions.php';
 $searchInput = $_GET['search'] ?? '';
 $categoryInput = $_GET['category'] ?? '';
 $balanceInput = $_GET['balance'] ?? '';
-$sortInput = $_GET['sort'] ?? '';
 $entityInput = $_GET['entity'] ?? '';
 $activeInput = $_GET['is_active'] ?? '';
 $vatInput = $_GET['vat'] ?? '';
@@ -20,7 +20,7 @@ $search = is_string($searchInput) ? $searchInput : '';
 $category = is_string($categoryInput) ? $categoryInput : '';
 $category = crm_client_category_normalize($category);
 $balanceF = is_string($balanceInput) ? $balanceInput : ''; // positive / zero / all
-$sort = is_string($sortInput) ? $sortInput : '';
+[$sort, $direction] = crm_client_sort($_GET['sort'] ?? '', $_GET['dir'] ?? '');
 $entity = is_string($entityInput) ? $entityInput : '';
 $isActive = is_string($activeInput) ? $activeInput : '';
 $vat = is_string($vatInput) ? $vatInput : '';
@@ -92,14 +92,7 @@ $sql = "
     GROUP BY c.id
 ";
 
-/* Ταξινόμηση */
-$orderBy = match ($sort) {
-    'balance' => ' ORDER BY (COALESCE(SUM(t.fee),0) - COALESCE(SUM(t.collected),0)) DESC',
-    'tasks' => ' ORDER BY COUNT(t.id) DESC',
-    default => ' ORDER BY c.name ASC',
-};
-
-$sql .= $orderBy;
+$sql .= crm_client_order_by($sort, $direction);
 
 $stmt = $mysqli->prepare($sql);
 $stmt->execute($params);
@@ -124,6 +117,22 @@ while ($c = $res->fetch_assoc()) {
         $filteredBalanceCents += (int)round($c['balance'] * 100);
     }
 }
+
+$sortableHeaders = [
+    'name' => 'Επωνυμία',
+    'afm' => 'ΑΦΜ',
+    'category' => 'Κατηγορία',
+    'phone' => 'Τηλέφωνο',
+    'email' => 'Email',
+    'partner' => 'Συνεργάτης',
+    'active' => 'Ενεργός',
+    'start_date' => 'Έναρξη',
+    'end_date' => 'Διακοπή',
+    'payroll' => 'Μισθοδοσία',
+    'fees' => 'Αμοιβές',
+    'collected' => 'Εισπράξεις',
+    'balance' => 'Υπόλοιπο',
+];
 
 require 'includes/header.php';
 ?>
@@ -252,6 +261,30 @@ require 'includes/header.php';
 .clients-page .desktop-table th {
     white-space: nowrap;
     overflow-wrap: normal;
+}
+.clients-page .client-sort-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    max-width: 100%;
+    color: inherit;
+    font-size: 12px;
+    text-decoration: none;
+    white-space: normal;
+}
+.clients-page .client-sort-label {
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+.clients-page .client-sort-arrow {
+    flex: none;
+    color: #475569;
+}
+.clients-page th[aria-sort] .client-sort-arrow {
+    color: #0056b3;
+}
+.clients-page .client-sort-link:hover .client-sort-label {
+    text-decoration: underline;
 }
 .clients-page .desktop-table .client-balance-spacer td {
     height: 8px;
@@ -433,6 +466,10 @@ require 'includes/header.php';
 
     <!-- ΦΙΛΤΡΑ ΠΕΛΑΤΩΝ ΚΑΙ ΕΠΑΓΓΕΛΜΑΤΙΩΝ -->
     <form method="get">
+    <?php if (isset($_GET['sort'])): ?>
+        <input type="hidden" name="sort" value="<?= htmlspecialchars($sort) ?>">
+        <input type="hidden" name="dir" value="<?= $direction ?>">
+    <?php endif; ?>
     <div class="filters-container">
         <div class="filters-row">
 
@@ -470,13 +507,6 @@ require 'includes/header.php';
                 <option value="all"      <?= $balanceF==='all'      ? 'selected' : '' ?>>Όλοι</option>
             </select>
 
-            <select name="sort">
-                <option value="">Ταξινόμηση</option>
-                <option value="name"    <?= $sort==='name'    ? 'selected' : '' ?>>A–Ω</option>
-                <option value="balance" <?= $sort==='balance' ? 'selected' : '' ?>>Υπόλοιπο</option>
-                <option value="tasks"   <?= $sort==='tasks'   ? 'selected' : '' ?>>Αριθμός εργασιών</option>
-            </select>
-
             <div class="client-filter-actions">
                 <a class="filter-btn clear-client-filters" href="clients.php">Καθαρισμός φίλτρων</a>
                 <button class="filter-btn" type="submit" aria-label="Αναζήτηση">🔍</button>
@@ -490,17 +520,22 @@ require 'includes/header.php';
         <table>
             <thead>
                 <tr>
-                    <th>Επωνυμία</th>
-                    <th>ΑΦΜ</th>
-                    <th>Κατηγορία</th>
-                    <th>Τηλέφωνο</th>
-                    <th>Email</th>
-                    <th>Συνεργάτης</th>
-                    <th>Ενεργός</th><th>Έναρξη</th><th>Διακοπή</th><th>Μισθοδοσία</th>
-                    <th>Αμοιβές</th>
-                    <th>Εισπράξεις</th>
-                    <th>Υπόλοιπο</th>
-                    <th>Ενέργειες</th>
+                    <?php foreach ($sortableHeaders as $field => $label): ?>
+                        <?php
+                        $isSorted = $sort === $field;
+                        $nextDirection = $isSorted && $direction === 'asc' ? 'desc' : 'asc';
+                        $sortQuery = http_build_query(array_replace($_GET, ['sort' => $field, 'dir' => $nextDirection]));
+                        $sortArrow = $isSorted ? ($direction === 'asc' ? '↑' : '↓') : '↕';
+                        ?>
+                        <th scope="col"<?= $isSorted ? ($direction === 'asc' ? ' aria-sort="ascending"' : ' aria-sort="descending"') : '' ?>>
+                            <a class="client-sort-link" href="?<?= htmlspecialchars($sortQuery, ENT_QUOTES, 'UTF-8') ?>"
+                               aria-label="<?= $nextDirection === 'asc' ? 'Αύξουσα ταξινόμηση' : 'Φθίνουσα ταξινόμηση' ?> κατά <?= $label ?>">
+                                <span class="client-sort-label"><?= $label ?></span>
+                                <span class="client-sort-arrow" aria-hidden="true"><?= $sortArrow ?></span>
+                            </a>
+                        </th>
+                    <?php endforeach; ?>
+                    <th scope="col">Ενέργειες</th>
                 </tr>
             </thead>
             <tbody>
