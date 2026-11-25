@@ -185,7 +185,7 @@ if (!isset($pageTitle)) $pageTitle = "ELMICO CRM";
             <a href="<?= htmlspecialchars(crm_base_path(), ENT_QUOTES, 'UTF-8') ?>/recurring_tasks.php" class="<?= $pageTitle=='Επαναλαμβανόμενες εργασίες' ? 'active':'' ?>">Επαναλήψεις</a>
             <a href="<?= htmlspecialchars(crm_base_path(), ENT_QUOTES, 'UTF-8') ?>/clients.php" class="<?= $pageTitle=='Πελάτες' ? 'active':'' ?>">Πελάτες</a>
             <a href="<?= htmlspecialchars(crm_base_path(), ENT_QUOTES, 'UTF-8') ?>/partners.php" class="<?= $pageTitle=='Συνεργάτες' ? 'active':'' ?>">Συνεργάτες</a>
-            <a href="<?= htmlspecialchars(crm_base_path(), ENT_QUOTES, 'UTF-8') ?>/calendar.php" class="<?= $pageTitle=='Ημερολόγιο Εργασιών' ? 'active':'' ?>">Ημερολόγιο</a>
+            <a href="<?= htmlspecialchars(crm_base_path(), ENT_QUOTES, 'UTF-8') ?>/calendar.php" class="<?= $pageTitle=='Ημερολόγιο' ? 'active':'' ?>">Ημερολόγιο</a>
                 <a href="<?= htmlspecialchars(crm_base_path(), ENT_QUOTES, 'UTF-8') ?>/mydiary.php" class="<?= $pageTitle=='MyDiary' ? 'active':'' ?>">MyDiary</a>
             <?php if (($_SESSION['role'] ?? '') === 'admin'): ?>
                 <a href="<?= htmlspecialchars(crm_base_path(), ENT_QUOTES, 'UTF-8') ?>/payment_methods.php" class="<?= $pageTitle=='Μέσα είσπραξης' ? 'active':'' ?>">Μέσα είσπραξης</a>

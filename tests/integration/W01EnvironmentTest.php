@@ -140,7 +140,6 @@ final class W01EnvironmentTest extends TestCase
             'tasks list' => ['tasks.php', 'W01 Fixture Task'],
             'clients list' => ['clients.php', 'W01 Fixture Client'],
             'partners list' => ['partners.php', 'W01 Fixture Collaborator'],
-            'calendar' => ['calendar.php', 'W01 Fixture Task'],
         ];
     }
 

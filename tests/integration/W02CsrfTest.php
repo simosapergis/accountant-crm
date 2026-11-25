@@ -579,7 +579,21 @@ final class W02CsrfTest extends TestCase
         );
     }
 
-    public function testStoredNamesAndTaskTitlesAreEscapedAcrossListAndCalendarViews(): void
+    public function testCalendarShowsGoogleCalendarInsteadOfCrmTasks(): void
+    {
+        $session = $this->login();
+        $response = $this->request('/calendar.php?view=day&year=2026&month=11&day=17', 'GET', [], $session['cookie']);
+
+        self::assertSame(200, $response['status']);
+        self::assertStringNotContainsString('W01 Fixture Task', $response['body']);
+        self::assertStringNotContainsString('view=month', $response['body']);
+        self::assertMatchesRegularExpression(
+            '~<iframe\b[^>]*\bsrc="https://calendar\.google\.com/calendar/embed\?[^">]*&amp;ctz=Europe%2FAthens"~',
+            $response['body']
+        );
+    }
+
+    public function testStoredNamesAndTaskTitlesAreEscapedAcrossListViews(): void
     {
         $payload = 'W02 XSS "><script>window.crmXss=1</script>';
         $client = $this->db->prepare('UPDATE clients SET name = ? WHERE id = 910099');
@@ -597,7 +611,6 @@ final class W02CsrfTest extends TestCase
             $this->request('/clients.php?search=W02', 'GET', [], $session['cookie']),
             $this->request('/partners.php?search=W02', 'GET', [], $session['cookie']),
             $this->request('/tasks.php?search=W02', 'GET', [], $session['cookie']),
-            $this->request('/calendar.php?view=day&year=2026&month=11&day=17', 'GET', [], $session['cookie']),
         ];
 
         foreach ($responses as $response) {
@@ -605,7 +618,6 @@ final class W02CsrfTest extends TestCase
             self::assertStringNotContainsString('<script>window.crmXss=1</script>', $response['body']);
         }
         self::assertStringContainsString('&lt;script&gt;window.crmXss=1&lt;/script&gt;', $responses[2]['body']);
-        self::assertStringContainsString('&lt;script&gt;window.crmXss=1&lt;/script&gt;', $responses[3]['body']);
     }
 
     public function testPartnerExcelExportEscapesUntrustedPartnerName(): void

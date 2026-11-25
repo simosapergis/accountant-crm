@@ -243,7 +243,7 @@
 ## Date display
 
 - **AT-68 / UI-DATE-01:** A stored `1986-03-12` displays as `12-03-1986`; null, zero and invalid dates remain empty, and valid leap days are preserved.
-- Client table/cards, shared task/partner/diary dates, calendar date labels and client/professional report dates use the approved display format without changing stored/filter/form values.
+- Client table/cards, shared task/partner/diary dates and client/professional report dates use the approved display format without changing stored/filter/form values.
 - XLSX cells remain numeric sortable dates formatted `dd-mm-yyyy`, PDF dates fit on one line, and import parsing supports both slash and hyphen day-first dates alongside ISO and numeric Excel dates.
 
 ## Code-free clients
@@ -264,3 +264,9 @@
 - Οι εξαγωγές δείχνουν το όνομα του συνδεδεμένου συνεργάτη ή κενή τιμή.
 - Το φίλτρο συνεργάτη στην αρχική σελίδα και στη λίστα πελατών επιλέγει πελάτες του συγκεκριμένου συνεργάτη ή χωρίς συνεργάτη και εφαρμόζεται και στις εξαγωγές Excel/PDF.
 - Το PDF πελατών περιλαμβάνει όλα τα πεδία της αναφοράς, συμπεριλαμβανομένων ΦΠΑ, τύπου ΦΠΑ και συνεργάτη, με σωστή στοίχιση συνόλων.
+
+## Google Calendar
+
+- **AT-71 / CAL-01:** Anonymous requests to `/crm/calendar.php` redirect to CRM sign-in.
+- After CRM sign-in, the page shows the Europe/Athens Google Calendar iframe at the same content width as the former task calendar on desktop and mobile.
+- The route no longer renders CRM task records or its own calendar controls, and MyDiary events and notes remain accessible through MyDiary.
