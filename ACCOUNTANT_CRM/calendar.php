@@ -269,6 +269,13 @@ require "includes/header.php";
     margin-top:10px;
 }
 
+.google-calendar-embed {
+    display: block;
+    max-width: 100%;
+    margin: 24px auto 0;
+    border: 0;
+}
+
 /* RESPONSIVE – mobile προσαρμογές */
 @media (max-width: 900px) {
     .calendar-grid {
@@ -525,6 +532,16 @@ require "includes/header.php";
         </div>
 
     <?php endif; ?>
+
+    <iframe
+        class="google-calendar-embed"
+        title="Ημερολόγιο Google"
+        src="https://calendar.google.com/calendar/embed?src=8c839132d17f0390b134eb42a706a00da5942ff5c4cb02c4639ee7a0a60ea25b%40group.calendar.google.com&amp;ctz=Europe%2FAthens"
+        width="800"
+        height="600"
+        scrolling="no"
+        loading="lazy"
+    ></iframe>
 
 </div>
 
