@@ -654,6 +654,36 @@ Complete AT-54 AFM/actual long-list checks, obtain a Linux Compose rerun of the 
 The fresh guarded W06/full-suite reruns and final independent source QA are complete; no new G01/W09 PASS is granted.
 Keep AT-43/44/45 hosting-related checks, the public-site and cache-policy portions of AT-48, and AT-51 backup/restore for W10 in an authorized non-production deployment environment.
 
+## Recurring task cap
+
+- **REC-16 / AT-37: PASS locally** with PHP 8.3.36 and MariaDB 10.11.19 against the guarded `crm_test_recurrence_cap` database.
+- `php tests/vendor/bin/phpunit -c tests/phpunit.xml --filter 'testCliCreatesAtMostTwoHundredTasksPerInvocationAcrossRules|testBatchLimitContinuesRemainingCatchUpPeriods|testCliDryRunUsesTestClockAndDoesNotWrite|testTwoRealSchedulerProcessesCreateOnlyOneOccurrence' tests/integration/W06RecurringTasksTest.php` failed at the old 100-task cap and passed at 200 with 4 tests and 39 assertions.
+- In the benchmark, 205 fictional rules each had one due occurrence.
+- `php ACCOUNTANT_CRM/bin/run-recurring-tasks.php --as-of=2027-01-15` took 0.073 seconds to create 200 tasks, 0.063 seconds to create the remaining five, and 0.062 seconds to confirm a repeat created zero.
+- The timings measure local wall-clock time, including PHP startup, with an initially empty occurrence history.
+- The Otenet scheduler and execution limit remain to be verified during deployment.
+
+## Tasks pagination and scheduler release - 16 December 2026
+
+The deployment ZIP, Greek instructions, checksums and manifest are in `releases/2026-12-16/tasks-pagination-recurring-cap/`.
+The ZIP packages the 72 application files from the working tree based on `d792bf1`, ready to extract directly into the CRM folder.
+The archive uses permissions of 0644 for files and 0755 for directories.
+Compared with the November 26 ZIP, four PHP files changed and the migration and Composer files are byte-for-byte identical.
+All 67 PHP files passed lint and the extracted ZIP passed the Chrome Tasks regression and local Composer platform checks.
+The extracted migration runner reported an up-to-date schema in the isolated database and the extracted scheduler dry run completed with zero failures.
+The hosting deployment and verification remain pending.
+
+## Tasks list pagination
+
+- **TASK-LIST-01 / AT-72: PASS locally** on working-tree changes based on `d792bf1`, using PHP 8.3, MariaDB 10.11 and Chrome at `/crm/`.
+- `npm --prefix tests/e2e run test:tasks` reproduced 52 visible rows before the change and passed after the change with 50 rows on page one and two on page two.
+- The regression covers numeric balance sorting, ties across pages, filter preservation, page resets, mobile navigation, and empty or invalid requests.
+- The existing Clients and Recurring Tasks browser checks for sortable headers also passed in the temporary environment.
+- The same browser command failed before the page-size dropdown was added and passed afterward.
+- The dropdown regression checks the 25, 50 and 100 options, filter and sort preservation, page reset, and fallback to 50 for an invalid size.
+- The pagination scroll regression failed before the results anchor was added and passed afterward.
+- The browser observed upward movement before navigation and verified the landing position and the reduced-motion behavior.
+
 ## Τελευταίο βήμα TDD
 
 - SEC-01 / AT-01: τα αρχικά unauthenticated route/data regressions ήταν RED· οι προστατευμένες διαδρομές τώρα ανακατευθύνουν στο `/crm/login.php` και δεν εμφανίζουν fixtures.

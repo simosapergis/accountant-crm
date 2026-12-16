@@ -104,20 +104,79 @@ if ($date_range_type === "custom" && $date_from !== '' && $date_to !== '') {
 
 $where = $conditions ? ' WHERE ' . implode(' AND ', $conditions) : '';
 
-/* ---------------- QUERY ---------------- */
-$sql = "
-    SELECT t.*, 
-           c.name AS client_name, 
-           p.fullname AS partner_name
+/* ---------------- SORTING AND PAGINATION ---------------- */
+$taskColumns = [
+    'date' => ['Ημ/νία', 't.task_date'],
+    'title' => ['Τίτλος', 't.title'],
+    'client' => ['Πελάτης', 'c.name'],
+    'partner' => ['Συνεργάτης', 'p.fullname'],
+    'fee' => ['Αμοιβή', 't.fee'],
+    'collected' => ['Είσπραξη', 't.collected'],
+    'payment_method' => ['Μέσο είσπραξης', 't.payment_method_label'],
+    'balance' => ['Υπόλοιπο', '(t.fee - t.collected)'],
+];
+$sort = $_GET['sort'] ?? '';
+$direction = $_GET['dir'] ?? '';
+if (!is_string($sort) || !isset($taskColumns[$sort])) {
+    $sort = 'date';
+    $direction = 'desc';
+} elseif ($direction !== 'asc' && $direction !== 'desc') {
+    $direction = $sort === 'date' ? 'desc' : 'asc';
+}
+$sortExpression = $taskColumns[$sort][1];
+$sqlDirection = $direction === 'asc' ? 'ASC' : 'DESC';
+$sortableHeaders = array_map(static fn(array $column): string => $column[0], $taskColumns);
+
+$pageSizeOptions = [25, 50, 100];
+$requestedPageSize = filter_var($_GET['page_size'] ?? null, FILTER_VALIDATE_INT);
+$pageSize = in_array($requestedPageSize, $pageSizeOptions, true) ? $requestedPageSize : 50;
+
+$sortQueryParams = array_filter([
+    'page_size' => (string)$pageSize,
+    'search' => $search,
+    'task_title' => $task_title,
+    'payment_method' => $payment_method,
+    'status' => $status,
+    'client' => $client_id,
+    'partner' => $partner_id,
+    'date_range_type' => $date_range_type,
+    'date_from' => $date_from,
+    'date_to' => $date_to,
+], static fn(string $value): bool => $value !== '');
+
+$from = "
     FROM tasks t
     JOIN clients c ON c.id = t.client_id
     LEFT JOIN partners p ON p.id = t.partner_id
     $where
-    ORDER BY t.task_date DESC, t.id DESC
+";
+$countStmt = $mysqli->prepare("SELECT COUNT(*) $from");
+$countStmt->execute($params);
+$totalTasks = (int)$countStmt->get_result()->fetch_row()[0];
+
+$pageCount = max(1, (int)ceil($totalTasks / $pageSize));
+$requestedPage = filter_var($_GET['page'] ?? 1, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+$page = min($requestedPage ?: 1, $pageCount);
+$offset = ($page - 1) * $pageSize;
+
+$pageQueryParams = $sortQueryParams + ['sort' => $sort, 'dir' => $direction];
+$pageHref = static function (int $number) use ($pageQueryParams): string {
+    return '?' . htmlspecialchars(http_build_query($pageQueryParams + ['page' => $number]), ENT_QUOTES, 'UTF-8') . '#task-results';
+};
+$pageNumbers = array_unique([1, ...range(max(1, $page - 1), min($pageCount, $page + 1)), $pageCount]);
+
+/* ---------------- QUERY ---------------- */
+$sql = "
+    SELECT t.id, t.task_date, t.title, t.status, t.fee, t.collected, t.payment_method_label,
+           c.name AS client_name,
+           p.fullname AS partner_name
+    $from
+    ORDER BY $sortExpression $sqlDirection, t.id DESC
+    LIMIT ? OFFSET ?
 ";
 
 $stmt = $mysqli->prepare($sql);
-$stmt->execute($params);
+$stmt->execute([...$params, $pageSize, $offset]);
 $result = $stmt->get_result();
 
 /* Μεταφέρουμε αποτελέσματα σε array */
@@ -252,6 +311,86 @@ require "includes/header.php";
         font-size: 16px;
     }
 }
+#task-results {
+    scroll-margin-top: 12px;
+}
+
+/* Leave room to align the results even on a short final page. */
+#task-results:target {
+    min-height: 100vh;
+    min-height: 100dvh;
+}
+
+.task-page-size {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 12px;
+}
+
+.task-page-size label {
+    color: #475569;
+    font-size: 14px;
+}
+
+.task-page-size select {
+    width: auto;
+    min-height: 44px;
+}
+
+.task-page-range {
+    text-align: center;
+    color: #475569;
+    margin: 16px 0 8px;
+}
+
+.task-pagination {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 6px;
+}
+
+.task-pagination a,
+.task-pagination span {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 44px;
+    min-height: 44px;
+    padding: 0 10px;
+    box-sizing: border-box;
+    border-radius: 6px;
+}
+
+.task-pagination a {
+    color: #0056b3;
+    background: #fff;
+    border: 1px solid #cbd5e1;
+    text-decoration: none;
+}
+
+.task-pagination a:hover {
+    background: #e2e6ea;
+}
+
+.task-pagination [aria-current="page"] {
+    color: #fff;
+    background: #0056b3;
+    font-weight: 600;
+}
+
+.task-pagination .page-gap {
+    min-width: auto;
+    padding: 0 2px;
+}
+
+.task-list-empty {
+    text-align: center;
+    color: #475569;
+}
 </style>
 
 <div class="page-container">
@@ -267,7 +406,9 @@ require "includes/header.php";
     </div>
 
     <!-- ΦΙΛΤΡΑ -->
-    <form method="get">
+    <form method="get" action="tasks.php" id="task-filters">
+        <input type="hidden" name="sort" value="<?= htmlspecialchars($sort) ?>">
+        <input type="hidden" name="dir" value="<?= $direction ?>">
     <div class="filters-container">
         <div class="filters-row">
 
@@ -312,10 +453,9 @@ require "includes/header.php";
                 <?php endwhile; ?>
             </select>
 
-            <?php $partnersRes2 = $mysqli->query("SELECT id,fullname FROM partners ORDER BY fullname"); ?>
             <select name="partner">
                 <option value="">Συνεργάτης</option>
-                <?php while ($p = $partnersRes2->fetch_assoc()): ?>
+                <?php while ($p = $partnersRes->fetch_assoc()): ?>
                     <option value="<?= $p['id'] ?>" <?= $partner_id==$p['id'] ? "selected":"" ?>>
                         <?= htmlspecialchars($p['fullname']) ?>
                     </option>
@@ -343,6 +483,16 @@ require "includes/header.php";
     </div>
     </form>
 
+    <div id="task-results">
+        <div class="task-page-size">
+            <label for="task-page-size">Εργασίες ανά σελίδα</label>
+            <select id="task-page-size" name="page_size" form="task-filters">
+                <?php foreach ($pageSizeOptions as $size): ?>
+                    <option value="<?= $size ?>" <?= $pageSize === $size ? 'selected' : '' ?>><?= $size ?></option>
+                <?php endforeach; ?>
+            </select>
+        </div>
+
     <script>
     function toggleDateInputs() {
         const type = document.getElementById("date_range_type").value;
@@ -359,6 +509,9 @@ require "includes/header.php";
     }
     document.getElementById("date_range_type").addEventListener("change", toggleDateInputs);
     toggleDateInputs();
+    document.getElementById("task-page-size").addEventListener("change", (event) => {
+        event.currentTarget.form.requestSubmit();
+    });
     </script>
 
     <!-- ΠΙΝΑΚΑΣ DESKTOP -->
@@ -366,15 +519,8 @@ require "includes/header.php";
         <table>
             <thead>
                 <tr>
-                    <th>Ημ/νία</th>
-                    <th>Τίτλος</th>
-                    <th>Πελάτης</th>
-                    <th>Συνεργάτης</th>
-                    <th>Αμοιβή</th>
-                    <th>Είσπραξη</th>
-                    <th>Μέσο είσπραξης</th>
-                    <th>Υπόλοιπο</th>
-                    <th style="text-align:center;">Ενέργειες</th>
+                    <?php require __DIR__ . '/includes/sortable_table_headers.php'; ?>
+                    <th scope="col" style="text-align:center;">Ενέργειες</th>
                 </tr>
             </thead>
 
@@ -463,6 +609,73 @@ require "includes/header.php";
         <?php endforeach; ?>
     </div>
 
+    <?php if ($totalTasks === 0): ?>
+        <p class="task-list-empty">Δεν βρέθηκαν εργασίες.</p>
+    <?php elseif ($pageCount > 1): ?>
+        <p class="task-page-range">Εργασίες <?= $offset + 1 ?>&ndash;<?= $offset + count($tasks) ?> από <?= $totalTasks ?></p>
+        <nav class="task-pagination" aria-label="Σελίδες εργασιών">
+            <?php if ($page > 1): ?>
+                <a href="<?= $pageHref($page - 1) ?>" rel="prev" aria-label="Προηγούμενη σελίδα">‹</a>
+            <?php endif; ?>
+            <?php $previousNumber = 0; ?>
+            <?php foreach ($pageNumbers as $number): ?>
+                <?php if ($number > $previousNumber + 1): ?>
+                    <span class="page-gap" aria-hidden="true">…</span>
+                <?php endif; ?>
+                <?php if ($number === $page): ?>
+                    <span aria-current="page"><?= $number ?></span>
+                <?php else: ?>
+                    <a href="<?= $pageHref($number) ?>"><?= $number ?></a>
+                <?php endif; ?>
+                <?php $previousNumber = $number; ?>
+            <?php endforeach; ?>
+            <?php if ($page < $pageCount): ?>
+                <a href="<?= $pageHref($page + 1) ?>" rel="next" aria-label="Επόμενη σελίδα">›</a>
+            <?php endif; ?>
+        </nav>
+        <script>
+        (() => {
+            const results = document.getElementById("task-results");
+            const pagination = results.querySelector(".task-pagination");
+            const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
+            let scrollFrame = 0;
+
+            pagination.addEventListener("click", (event) => {
+                const link = event.target.closest("a");
+                if (!link || event.defaultPrevented || event.button !== 0 ||
+                    event.ctrlKey || event.metaKey || event.shiftKey || event.altKey || reducedMotion.matches) {
+                    return;
+                }
+
+                const start = window.scrollY;
+                const inset = parseFloat(window.getComputedStyle(results).scrollMarginTop);
+                const target = Math.max(0, start + results.getBoundingClientRect().top - inset);
+                if (target >= start) {
+                    return;
+                }
+
+                event.preventDefault();
+                window.cancelAnimationFrame(scrollFrame);
+                let startTime;
+                const duration = 320;
+
+                function scrollUp(now) {
+                    startTime ??= now;
+                    const progress = Math.min((now - startTime) / duration, 1);
+                    const eased = 1 - (1 - progress) ** 3;
+                    window.scrollTo({ top: start + (target - start) * eased, behavior: "instant" });
+                    if (progress < 1) {
+                        scrollFrame = window.requestAnimationFrame(scrollUp);
+                    } else {
+                        window.location.assign(link.href);
+                    }
+                }
+                scrollFrame = window.requestAnimationFrame(scrollUp);
+            });
+        })();
+        </script>
+    <?php endif; ?>
+    </div>
 </div>
 
 <?php require "includes/footer.php"; ?>

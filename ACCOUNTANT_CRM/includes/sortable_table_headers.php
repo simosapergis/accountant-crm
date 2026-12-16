@@ -2,7 +2,7 @@
     <?php
     $isSorted = $sort === $field;
     $nextDirection = $isSorted && $direction === 'asc' ? 'desc' : 'asc';
-    $sortQuery = http_build_query(array_replace($_GET, ['sort' => $field, 'dir' => $nextDirection]));
+    $sortQuery = http_build_query(array_replace($sortQueryParams ?? $_GET, ['sort' => $field, 'dir' => $nextDirection]));
     $sortArrow = $isSorted ? ($direction === 'asc' ? '↑' : '↓') : '↕';
     ?>
     <th scope="col"<?= $isSorted ? ($direction === 'asc' ? ' aria-sort="ascending"' : ' aria-sort="descending"') : '' ?>>

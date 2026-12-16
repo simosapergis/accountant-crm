@@ -30,7 +30,7 @@ try {
     crm_apply_migrations($mysqli);
     $timezone = new DateTimeZone(crm_config('APP_TIMEZONE'));
     $clock = $asOf === null ? new DateTimeImmutable('now', $timezone) : new DateTimeImmutable($asOf . ' 23:59:59', $timezone);
-    $result = crm_recurrence_run($mysqli, $clock, 100, $dryRun, $failAfterTask);
+    $result = crm_recurrence_run($mysqli, $clock, dryRun: $dryRun, failAfterTask: $failAfterTask);
     fwrite(STDOUT, sprintf("Recurring scheduler %s: created=%d skipped=%d failed=%d\n", $dryRun ? 'dry-run' : 'run', $result['created'], $result['skipped'], $result['failed']));
     foreach ($result['errors'] as $error) fwrite(STDERR, $error . "\n");
     exit($result['failed'] > 0 ? 1 : 0);

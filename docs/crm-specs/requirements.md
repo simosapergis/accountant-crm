@@ -89,6 +89,7 @@
 - **REC-14:** Η επανέναρξη μετά από διακοπή δημιουργεί νέο κανόνα με έναρξη τον επόμενο ή μεταγενέστερο μήνα, χωρίς αναπλήρωση του διαστήματος διακοπής.
 - **REC-15:** Μία εργασία δεν ενεργοποιεί κατά λάθος δεύτερο παράλληλο ενεργό κανόνα με επανυποβολή της φόρμας.
 - **REC-16:** Η προγραμματισμένη εκτέλεση λειτουργεί χωρίς σύνδεση χρήστη και χωρίς δημόσιο endpoint, με ζώνη ώρας `Europe/Athens` και καταγεγραμμένη έκβαση.
+  Κάθε εκτέλεση δημιουργεί έως 200 νέες εργασίες και η επόμενη συνεχίζει τις υπόλοιπες εκκρεμότητες.
 
 **Συμβατότητα, λειτουργία και παράδοση**
 
@@ -145,3 +146,12 @@
 
 - **CAL-01:** The authenticated Ημερολόγιο page displays the Google Calendar embed in the Europe/Athens timezone across the full CRM content width.
 - MyDiary keeps its personal events and notes.
+
+## Tasks list
+
+- **TASK-LIST-01:** The main Tasks list offers 25, 50 and 100 tasks per page on desktop and mobile, with 50 selected by default.
+- Desktop data headers sort in both directions using the same interaction as Clients.
+- The default order is task date descending, with newer task IDs first when sort values tie.
+- Page navigation preserves filters, sorting and page size.
+- Changing the page size preserves the filters and sort and returns to the first page.
+- Changing a filter or sort preserves the selected page size and returns to the first page.

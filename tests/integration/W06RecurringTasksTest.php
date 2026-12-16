@@ -398,6 +398,45 @@ final class W06RecurringTasksTest extends TestCase
         self::assertSame(3, (int)$this->db->query('SELECT COUNT(*) FROM recurrence_occurrences WHERE rule_id=' . $ruleId)->fetch_row()[0]);
     }
 
+    public function testCliCreatesAtMostTwoHundredTasksPerInvocationAcrossRules(): void
+    {
+        self::assertTrue(CRM_TEST_DB_SAFE);
+        self::assertSame(0, (int)$this->db->query('SELECT COUNT(*) FROM recurring_task_rules')->fetch_row()[0],
+            'Run the scheduler against an isolated schema with no pre-existing rules.');
+
+        $firstTitle = 'W06 CLI Batch Filing';
+        $secondTitle = 'W06 CLI Batch Review';
+        // Each rule has 102 due months from January 2027 through June 2035.
+        $firstRule = $this->insertRule('2027-01-01', 15, '90.00', self::SOURCE_TASK_ID, $firstTitle);
+        $secondRule = $this->insertRule('2027-01-01', 15, '90.00', 910031, $secondTitle);
+        $command = [PHP_BINARY, CRM_TEST_APP_ROOT . '/bin/run-recurring-tasks.php', '--as-of=2035-06-30'];
+        $descriptors = [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']];
+
+        foreach ([[200, 200], [4, 204], [0, 204]] as [$created, $total]) {
+            $process = proc_open($command, $descriptors, $pipes);
+            self::assertIsResource($process);
+            fclose($pipes[0]);
+            $output = stream_get_contents($pipes[1]);
+            $errors = stream_get_contents($pipes[2]);
+            fclose($pipes[1]);
+            fclose($pipes[2]);
+            self::assertSame(0, proc_close($process), $output . $errors);
+            self::assertStringContainsString("created=$created ", $output);
+
+            [$tasks, $uniqueTasks] = $this->db->execute_query(
+                'SELECT COUNT(*), COUNT(DISTINCT title, task_date) FROM tasks WHERE client_id = ? AND title IN (?, ?)',
+                [self::CLIENT_ID, $firstTitle, $secondTitle]
+            )->fetch_row();
+            $occurrences = $this->db->execute_query(
+                'SELECT COUNT(*) FROM recurrence_occurrences WHERE rule_id IN (?, ?) AND task_id IS NOT NULL',
+                [$firstRule, $secondRule]
+            )->fetch_row()[0];
+            self::assertSame($total, (int)$tasks);
+            self::assertSame($total, (int)$uniqueTasks);
+            self::assertSame($total, (int)$occurrences);
+        }
+    }
+
     public function testRestartCreatesNewRuleAndOldRowVersionIsRejected(): void
     {
         $oldId = $this->insertRule('2027-01-01', 15, '50.00');
