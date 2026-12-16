@@ -138,17 +138,6 @@ require 'includes/header.php';
 ?>
 
 <style>
-@media (min-width: 769px) {
-    main > .page-container:has(.clients-page) {
-        width: 99%;
-        max-width: none;
-        box-sizing: border-box;
-    }
-    .page-container.clients-page {
-        max-width: none;
-        padding: 0;
-    }
-}
 .clients-page .client-summary {
     display: flex;
     flex-wrap: wrap;
@@ -302,34 +291,6 @@ require 'includes/header.php';
     width: 100%;
     min-width: 0;
 }
-.clients-page .client-filter-actions {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
-    align-items: center;
-    gap: 8px;
-    width: 100%;
-    min-width: 0;
-}
-.clients-page .client-filter-actions button {
-    min-width: 44px;
-}
-.clients-page .clear-client-filters {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    box-sizing: border-box;
-    border: 1px solid #d5d9df;
-    background: #fff;
-    color: #334155;
-    padding-inline: 4px;
-    text-align: center;
-    text-decoration: none;
-}
-.clients-page .clear-client-filters:hover { background: #f1f5f9; }
-.clients-page .clear-client-filters:focus-visible {
-    outline: 3px solid #005fcc;
-    outline-offset: 2px;
-}
 @media (max-width: 768px) {
     .desktop-table { display:none; }
     .mobile-cards { display:block; }
@@ -433,7 +394,7 @@ require 'includes/header.php';
 }
 </style>
 
-<div class="page-container clients-page">
+<div class="page-container clients-page wide-table-page">
 
     <div class="new-task-top clients-actions" aria-label="Ενέργειες πελατών">
         <div class="clients-action-downloads">
@@ -498,8 +459,8 @@ require 'includes/header.php';
                 <option value="all"      <?= $balanceF==='all'      ? 'selected' : '' ?>>Όλοι</option>
             </select>
 
-            <div class="client-filter-actions">
-                <a class="filter-btn clear-client-filters" href="clients.php">Καθαρισμός φίλτρων</a>
+            <div class="filter-actions">
+                <a class="filter-btn clear-filters" href="clients.php">Καθαρισμός φίλτρων</a>
                 <button class="filter-btn" type="submit" aria-label="Αναζήτηση">🔍</button>
             </div>
         </div>

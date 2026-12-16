@@ -248,6 +248,16 @@ require "includes/header.php";
     }
 }
 
+@media (min-width: 901px) {
+    #task-filters .filter-actions {
+        width: auto;
+    }
+}
+
+.task-value {
+    white-space: nowrap;
+}
+
 /* === Mobile Cards === */
 @media (max-width: 768px) {
     .desktop-table { display: none; }
@@ -272,12 +282,24 @@ require "includes/header.php";
     display: flex;
     justify-content: space-between;
     align-items: center;
+    gap: 8px;
+}
+
+.mobile-card-heading {
+    display: flex;
+    align-items: center;
+    min-width: 0;
+}
+
+.mobile-card-heading .task-status-square {
+    flex-shrink: 0;
 }
 
 .mobile-card-title {
     font-weight: 600;
     margin-left: 6px;
     flex: 1;
+    overflow-wrap: anywhere;
 }
 
 .mobile-card-row {
@@ -294,9 +316,14 @@ require "includes/header.php";
     margin-top: 6px;
     border-top: 1px dashed #e5e7eb;
     padding-top: 6px;
-    display: flex;
-    justify-content: space-between;
-    row-gap: 2px;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 6px 12px;
+    overflow-wrap: anywhere;
+}
+
+.mobile-card-amounts strong {
+    display: block;
 }
 
 .mobile-card-actions {
@@ -319,6 +346,18 @@ require "includes/header.php";
 #task-results:target {
     min-height: 100vh;
     min-height: 100dvh;
+}
+
+#task-results .table-sort-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    white-space: nowrap;
+}
+
+#task-results .table-sort-arrow {
+    flex: 0 0 1em;
+    text-align: center;
 }
 
 .task-page-size {
@@ -393,7 +432,7 @@ require "includes/header.php";
 }
 </style>
 
-<div class="page-container">
+<div class="page-container wide-table-page">
 
     <?php if (!empty($_SESSION['flash_message'])): ?>
         <div class="alert alert-success" role="status"><?= htmlspecialchars((string)$_SESSION['flash_message'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?></div>
@@ -477,7 +516,10 @@ require "includes/header.php";
             <input type="date" name="date_to" id="date_to"
                    value="<?= htmlspecialchars($date_to) ?>" style="display:none;">
 
-            <button class="filter-btn" type="submit">🔍</button>
+            <div class="filter-actions">
+                <a class="filter-btn clear-filters" href="tasks.php">Καθαρισμός φίλτρων</a>
+                <button class="filter-btn" type="submit" aria-label="Αναζήτηση">🔍</button>
+            </div>
 
         </div>
     </div>
@@ -527,7 +569,7 @@ require "includes/header.php";
             <tbody>
             <?php foreach ($tasks as $row): ?>
                 <tr>
-                    <td><?= greekDateFromDb($row['task_date']) ?></td>
+                    <td class="task-value"><?= greekDateFromDb($row['task_date']) ?></td>
 
                     <td class="tasks-table-title">
                         <span class="task-status-square" style="background: <?= $row['statusColor'] ?>;"></span>
@@ -537,10 +579,10 @@ require "includes/header.php";
                     <td><?= htmlspecialchars($row['client_name']) ?></td>
                     <td><?= htmlspecialchars($row['partner_name'] ?? '') ?></td>
 
-                    <td><?= number_format($row['fee'],2,',','.') ?> €</td>
-                    <td><?= number_format($row['collected'],2,',','.') ?> €</td>
+                    <td class="task-value"><?= number_format($row['fee'],2,',','.') ?> €</td>
+                    <td class="task-value"><?= number_format($row['collected'],2,',','.') ?> €</td>
                     <td><?= htmlspecialchars((string)($row['payment_method_label'] ?? ''), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?></td>
-                    <td><?= number_format($row['balance'],2,',','.') ?> €</td>
+                    <td class="task-value"><?= number_format($row['balance'],2,',','.') ?> €</td>
 
                     <td class="task-actions">
                         <a class="icon-btn blue" href="task_form.php?id=<?= $row['id'] ?>">✏️</a>
@@ -563,11 +605,11 @@ require "includes/header.php";
             <div class="mobile-card">
 
                 <div class="mobile-card-header">
-                    <div style="display:flex; align-items:center;">
+                    <div class="mobile-card-heading">
                         <span class="task-status-square" style="background: <?= $row['statusColor'] ?>;"></span>
                         <div class="mobile-card-title"><?= htmlspecialchars($row['title']) ?></div>
                     </div>
-                    <div style="font-size:12px; color:#6b7280;">
+                    <div class="task-value" style="font-size:12px; color:#6b7280;">
                         <?= greekDateFromDb($row['task_date']) ?>
                     </div>
                 </div>
@@ -590,10 +632,10 @@ require "includes/header.php";
                 </div>
 
                 <div class="mobile-card-amounts">
-                    <span><strong>Αμοιβή:</strong> <?= number_format($row['fee'],2,',','.') ?> €</span>
-                    <span><strong>Είσπραξη:</strong> <?= number_format($row['collected'],2,',','.') ?> €</span>
+                    <span><strong>Αμοιβή:</strong> <span class="task-value"><?= number_format($row['fee'],2,',','.') ?> €</span></span>
+                    <span><strong>Είσπραξη:</strong> <span class="task-value"><?= number_format($row['collected'],2,',','.') ?> €</span></span>
                     <span><strong>Μέσο είσπραξης:</strong> <?= htmlspecialchars((string)($row['payment_method_label'] ?? '—'), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?></span>
-                    <span><strong>Υπόλοιπο:</strong> <?= number_format($row['balance'],2,',','.') ?> €</span>
+                    <span><strong>Υπόλοιπο:</strong> <span class="task-value"><?= number_format($row['balance'],2,',','.') ?> €</span></span>
                 </div>
 
                 <div class="mobile-card-actions">

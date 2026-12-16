@@ -683,6 +683,15 @@ The hosting deployment and verification remain pending.
 - The dropdown regression checks the 25, 50 and 100 options, filter and sort preservation, page reset, and fallback to 50 for an invalid size.
 - The pagination scroll regression failed before the results anchor was added and passed afterward.
 - The browser observed upward movement before navigation and verified the landing position and the reduced-motion behavior.
+- `npm --prefix tests/e2e run test:tasks` reproduced the wrapped dates and amounts before the layout fix and passed afterward, including the clear-filters link and default-state reset.
+- Chrome verified all 40 dates and euro amounts from the same ten fictional tasks at 320, 390, 960 and 1280 pixels.
+- The Clients clear-filters link still works with the shared styling.
+- The desktop Tasks and Clients tables share the same page width.
+- `npm --prefix tests/e2e run test:tasks` reproduced the mismatched table edges at 1600 pixels and passed after the change.
+- The updated deployment ZIP is in `releases/2026-12-16/tasks-table-layout/` with Greek instructions, checksums and metadata.
+- Compared with the previous pagination ZIP, only `assets/style.css`, `clients.php` and `tasks.php` differ.
+- The extracted release passed the Tasks browser regression, the ten-row layout check and the Clients reset check.
+- The extracted migration runner reported an up-to-date schema in the isolated local database.
 
 ## Τελευταίο βήμα TDD
 

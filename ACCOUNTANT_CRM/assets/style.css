@@ -91,6 +91,18 @@ body .page-container :focus-visible {
     padding: 0 15px;
 }
 
+@media (min-width: 769px) {
+    main > .page-container:has(> .wide-table-page) {
+        width: 99%;
+        max-width: none;
+        box-sizing: border-box;
+    }
+    .page-container.wide-table-page {
+        max-width: none;
+        padding: 0;
+    }
+}
+
 .page-title {
     font-size: 24px;
     font-weight: 600;
@@ -658,6 +670,35 @@ textarea {
 
 .filter-btn:hover {
     background: #0b5ed7;
+}
+
+.filters-row .filter-actions {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 8px;
+    width: 100%;
+    min-width: 0;
+}
+.filters-row .filter-actions button {
+    min-width: 44px;
+}
+.filters-row .clear-filters {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    box-sizing: border-box;
+    border: 1px solid #d5d9df;
+    background: #fff;
+    color: #334155;
+    padding-inline: 4px;
+    text-align: center;
+    text-decoration: none;
+}
+.filters-row .clear-filters:hover { background: #f1f5f9; }
+.filters-row .clear-filters:focus-visible {
+    outline: 3px solid #005fcc;
+    outline-offset: 2px;
 }
 
 .client-export-btn {

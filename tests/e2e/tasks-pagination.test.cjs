@@ -119,7 +119,7 @@ async function observeUpwardScroll(link, pageSize) {
     assert.equal(await mobileTitles.first().isVisible(), true);
     assert.equal(await page.locator('[aria-current="page"]').isVisible(), true);
     await checkTitles([2, 1]);
-    await follow(page, page.locator('.filter-btn'));
+    await follow(page, page.locator('button.filter-btn'));
     assert.equal(new URL(page.url()).searchParams.get('page') ?? '1', '1');
     assert.equal(await balance.getAttribute('aria-sort'), 'descending');
     await checkTitles(newestFirst.slice(0, 50));
@@ -174,7 +174,7 @@ async function observeUpwardScroll(link, pageSize) {
     await checkTitles(newestFirst);
     assert.equal(await page.locator('[aria-current="page"], a[href*="page="]').count(), 0);
     await page.locator('select[name="status"]').selectOption('Ολοκληρωμένη');
-    await follow(page, page.locator('.filter-btn'));
+    await follow(page, page.locator('button.filter-btn'));
     assert.equal(await pageSize.inputValue(), '100');
     await checkTitles([53]);
 
@@ -182,7 +182,84 @@ async function observeUpwardScroll(link, pageSize) {
     assert.equal(await pageSize.inputValue(), '50');
     await checkTitles(newestFirst.slice(0, 50));
 
-    console.log('PASS Tasks filters, sorting, page sizes, and pagination scrolling work on desktop and mobile');
+    await page.setViewportSize({ width: 960, height: 900 });
+    const table = page.locator('.desktop-table');
+    assert.equal(await table.isVisible(), true);
+    await table.locator('tbody tr').first().evaluate((row) => {
+      // Use fictional names to reproduce column pressure without changing the pagination fixtures.
+      row.cells[2].textContent = 'ΠΑΝΕΛΛΗΝΙΑΕΤΑΙΡΕΙΑΕΠΑΓΓΕΛΜΑΤΙΚΩΝΥΠΗΡΕΣΙΩΝ Αθηνών και Περιφέρειας';
+      row.cells[3].textContent = 'Αλέξανδρος Κωνσταντινόπουλος Παπαδημητρίου';
+      for (const index of [4, 5, 7]) {
+        const text = document.createTreeWalker(row.cells[index], NodeFilter.SHOW_TEXT).nextNode();
+        text.nodeValue = text.nodeValue.replace(/\d[\d.]*,\d{2}/, '123.456,78');
+      }
+    });
+    const headerLayout = await headers.locator('.table-sort-link').evaluateAll((links) => links.map((link) => {
+      const label = link.querySelector('.table-sort-label');
+      const arrow = link.querySelector('.table-sort-arrow').getBoundingClientRect();
+      const text = document.createRange();
+      text.selectNodeContents(label);
+      const bounds = text.getBoundingClientRect();
+      return {
+        label: label.textContent,
+        lines: text.getClientRects().length,
+        arrowAlongside: arrow.left >= bounds.right - 1
+          && Math.abs(arrow.top + arrow.height / 2 - (bounds.top + bounds.height / 2)) <= 2,
+      };
+    }));
+    for (const { label, lines, arrowAlongside } of headerLayout) {
+      assert.equal(lines, 1, `keep the ${label} column label on one line`);
+      assert.equal(arrowAlongside, true, `align the sort arrow beside ${label}`);
+    }
+
+    const valueLayout = await table.locator('tbody tr').first().evaluate((row) => [0, 4, 5, 7].map((index) => {
+      const cell = row.cells[index];
+      const value = document.createRange();
+      value.selectNodeContents(cell);
+      return { text: cell.textContent.trim(), lines: value.getClientRects().length };
+    }));
+    assert.match(valueLayout[0].text, /^\d{2}-\d{2}-\d{4}$/);
+    for (const { text } of valueLayout.slice(1)) {
+      assert.match(text, /^123\.456,78\s+€$/);
+    }
+    assert.deepEqual(valueLayout.map(({ lines }) => lines), [1, 1, 1, 1],
+      'keep the date and all three euro amounts on one line');
+
+    const horizontalLayout = await table.evaluate((wrapper) => {
+      wrapper.scrollLeft = wrapper.scrollWidth;
+      return {
+        documentFits: document.documentElement.scrollWidth <= document.documentElement.clientWidth,
+        contentFits: wrapper.scrollWidth <= wrapper.clientWidth,
+        scrolls: wrapper.scrollLeft > 0,
+      };
+    });
+    assert.equal(horizontalLayout.documentFits, true, 'the table should not widen the page viewport');
+    assert.ok(horizontalLayout.contentFits || horizontalLayout.scrolls, 'overflowing columns should scroll inside the table');
+
+    const filteredPageTwo = `${baseUrl}/tasks.php?${filters}&sort=balance&dir=asc&page_size=25&page=2`;
+    assert.equal((await page.goto(filteredPageTwo)).status(), 200);
+    const clearFilters = page.getByRole('link', { name: 'Καθαρισμός φίλτρων', exact: true });
+    assert.equal(await clearFilters.count(), 1, 'provide a link to clear the Tasks filters');
+    await follow(page, clearFilters);
+    assert.equal(page.url(), `${baseUrl}/tasks.php`);
+    assert.equal(await page.locator('input[name="search"]').inputValue(), '');
+    assert.equal(await page.locator('select[name="status"]').inputValue(), '');
+    assert.equal(await pageSize.inputValue(), '50');
+    assert.equal(await headers.filter({ hasText: 'Ημ/νία' }).getAttribute('aria-sort'), 'descending');
+
+    await page.setViewportSize({ width: 1600, height: 900 });
+    const tasksBounds = await table.boundingBox();
+    assert.equal((await page.goto(`${baseUrl}/clients.php`)).status(), 200);
+    const clientsBounds = await table.boundingBox();
+    assert.ok(tasksBounds && clientsBounds, 'both desktop tables should be visible');
+    const tasksRight = tasksBounds.x + tasksBounds.width;
+    const clientsRight = clientsBounds.x + clientsBounds.width;
+    assert.ok(Math.abs(tasksBounds.x - clientsBounds.x) <= 1,
+      `Tasks and Clients table left edges should align (Tasks: ${tasksBounds.x}, Clients: ${clientsBounds.x})`);
+    assert.ok(Math.abs(tasksRight - clientsRight) <= 1,
+      `Tasks and Clients table right edges should align (Tasks: ${tasksRight}, Clients: ${clientsRight})`);
+
+    console.log('PASS Tasks filters, sorting, page sizes, pagination scrolling, and desktop table layout');
   } finally {
     await browser.close();
   }

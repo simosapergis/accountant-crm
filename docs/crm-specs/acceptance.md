@@ -283,3 +283,6 @@
 - Navigation, sorting and filter submissions keep the selected page size.
 - Pagination scrolls up to the page-size selector and the start of the results, which remain at the top after the new page loads.
 - With reduced motion enabled, pagination opens at the same position without animation.
+- Sort arrows stay beside their column labels, and dates and euro amounts stay on one line when long titles or client names take up more space.
+- «Καθαρισμός φίλτρων» clears all Tasks filters and restores page one, date-descending sort and 50 tasks per page.
+- At desktop widths where both lists display tables, the Tasks and Clients tables use the same available width.
