@@ -137,6 +137,7 @@
 Δημιούργησε εκκρεμείς περιόδους με περισσότερες από μία ιστορικές εκδόσεις αμοιβής και ημέρας.
 Η επόμενη εκτέλεση αναπληρώνει κάθε επιλέξιμη περίοδο με την ιστορική έκδοσή της και την αρχική due date.
 Αν ξεπερνιέται το όριο batch, η επόμενη εκτέλεση συνεχίζει μόνο τις υπόλοιπες περιόδους.
+Με πάνω από 200 ληξιπρόθεσμες περιόδους, η πρώτη εκτέλεση CLI δημιουργεί 200 εργασίες και η επόμενη δημιουργεί τις υπόλοιπες, έως το ίδιο όριο.
 
 ### AT-38 - Επανεκτέλεση και ταυτόχρονη εκτέλεση
 
@@ -270,3 +271,15 @@
 - **AT-71 / CAL-01:** Anonymous requests to `/crm/calendar.php` redirect to CRM sign-in.
 - After CRM sign-in, the page shows the Europe/Athens Google Calendar iframe at the same content width as the former task calendar on desktop and mobile.
 - The route no longer renders CRM task records or its own calendar controls, and MyDiary events and notes remain accessible through MyDiary.
+
+## Tasks list
+
+- **AT-72 / TASK-LIST-01:** With 52 matching tasks and the default size of 50, the first page shows 50 tasks and the second shows the remaining two in both layouts.
+- Sorting by balance orders all matching tasks numerically in both directions, including ties across the page boundary.
+- Navigation preserves search, filters and sorting, and submitting filters or clicking a sortable header from page two returns to page one.
+- An invalid page opens page one, a page beyond the results opens the last page, and page navigation is omitted if at most one page matches.
+- Changing the size from page two to 25 opens page one with 25 tasks and the same filters and sort.
+- Choosing 100 shows all 52 matching tasks on one page, and an invalid size uses the default of 50.
+- Navigation, sorting and filter submissions keep the selected page size.
+- Pagination scrolls up to the page-size selector and the start of the results, which remain at the top after the new page loads.
+- With reduced motion enabled, pagination opens at the same position without animation.

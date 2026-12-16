@@ -73,6 +73,12 @@ The W01 fixture seeder creates a fictional admin account used by the mobile cata
 
 For browser checks, install the pinned Playwright dependency and run against the local `/crm/` URL. Do not run `down -v`; retaining the project-owned test volume avoids accidental data loss. Do not use the test project with `.env` or a normal development database.
 
+## Tasks pagination and column sorting
+
+After migrations and the standard W01 fixtures, run `php tests/bin/seed-task-pagination.php` on the guarded test database.
+Run `npm --prefix tests/e2e run test:tasks` with `CRM_BASE_URL` set to the local test URL ending in `/crm` and `CHROME_BIN` set to the Chrome executable.
+The test uses the same fictional login as the main browser suite and verifies that filtering and numeric sorting apply across page boundaries on desktop and mobile.
+
 ## Private configuration regression (CFG-01/02, AT-56)
 
 `tests/unit/W03PrivateConfigTest.php` launches isolated PHP processes with temporary external files and fictional values.

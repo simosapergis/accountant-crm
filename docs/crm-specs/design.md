@@ -243,6 +243,7 @@ docs/crm-specs/
 Η κατανομή εργασίας σε μικρά transactions επιτρέπει συνέχιση μετά από crash χωρίς ορφανά tasks.
 Ένα προβληματικό rule δεν ακυρώνει τις επιτυχείς δημιουργίες άλλων rules.
 Το script έχει όριο batch και χρόνου μικρότερο από το επιβεβαιωμένο όριο εκτέλεσης και συνεχίζει τις υπόλοιπες εκκρεμότητες στην επόμενη εκτέλεση.
+Το όριο είναι 200 νέες εργασίες ανά εκτέλεση, συνολικά για όλους τους κανόνες.
 Οι περίοδοι που διακόπτονται μόνιμα ή έχουν αποτύχει δεν επιτρέπεται να εξαντλούν κάθε batch και να αποκλείουν άλλους κανόνες από εκτέλεση.
 Το ίδιο test clock επιτρέπει αυτοματοποιημένες δοκιμές μηνών, δίσεκτων ετών και αλλαγών ώρας χωρίς αναμονή πραγματικού χρόνου.
 
@@ -328,3 +329,10 @@ Historical migrations and existing code values are retained for rollback; all cu
 The authenticated `calendar.php` route renders Google Calendar through an iframe.
 Google controls the calendar content, date presentation and account access.
 CRM tasks remain available from the task list, and MyDiary continues to use its own routes and records.
+
+## Tasks list
+
+The count and row queries share the same filters and joins.
+MariaDB applies an allowlisted sort and a task ID tie-breaker before fetching the requested window using `LIMIT` and `OFFSET`.
+Desktop rows and mobile cards use the same result set and share the page navigation.
+The `page_size` query parameter accepts 25, 50 and 100, with 50 used when the parameter is omitted or invalid.

@@ -222,7 +222,7 @@ function crm_recurrence_restart_rule(mysqli $db, int $oldRuleId, string $startMo
     }
 }
 
-function crm_recurrence_run(mysqli $db, DateTimeImmutable $asOf, int $batchLimit = 100, bool $dryRun = false, ?string $failAfterTask = null): array
+function crm_recurrence_run(mysqli $db, DateTimeImmutable $asOf, int $batchLimit = 200, bool $dryRun = false, ?string $failAfterTask = null): array
 {
     if ($batchLimit < 1) {
         throw new InvalidArgumentException('Batch limit must be positive.');
